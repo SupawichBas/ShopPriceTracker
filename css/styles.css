@@ -180,6 +180,29 @@ body {
   opacity: 0.92;
 }
 
+.gallery-btn {
+  margin-top: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: 100%;
+  padding: 10px 12px;
+  border-radius: 11px;
+  background: #f0fdfa;
+  color: var(--primary-dark);
+  border: 1.5px solid #5eead4;
+  font-size: 0.88rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 0.12s ease, transform 0.1s ease;
+}
+
+.gallery-btn:active {
+  transform: scale(0.98);
+  background: #ccfbf1;
+}
+
 /* ช่องค้นหาตรง / แก้ชื่อของที่สแกนได้ */
 .manual-search-row {
   display: flex;

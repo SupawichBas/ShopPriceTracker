@@ -34,7 +34,7 @@
           <label class="big-btn photo">
             <span class="big-btn-icon">📸</span>
             <span class="big-btn-title">ถ่ายรูปสินค้า</span>
-            <span class="big-btn-sub">AI ดูของและค้นทุกห้าง</span>
+            <span class="big-btn-sub">เปิดกล้องถ่ายของทันที</span>
             <input id="photoInput" type="file" accept="image/*" capture="environment" style="display:none;" />
           </label>
 
@@ -44,6 +44,12 @@
             <span class="big-btn-sub">ยิงบาร์โค้ดเทียบทุกห้าง</span>
           </button>
         </div>
+
+        <!-- ปุ่มเลือกรูปจากแกลเลอรี / อัลบั้มในเครื่อง (ไม่ติด capture="environment") -->
+        <label class="gallery-btn">
+          <span>🖼️ เลือกรูปสินค้าจากแกลเลอรี / อัลบั้มในเครื่อง</span>
+          <input id="galleryInput" type="file" accept="image/*" style="display:none;" />
+        </label>
 
         <!-- กล้องสแกนบาร์โค้ดเปิดทันทีเมื่อกดปุ่มสแกน -->
         <div id="scannerDrawer" class="scanner-drawer">

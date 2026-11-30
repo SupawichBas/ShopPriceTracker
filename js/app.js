@@ -408,12 +408,15 @@ async function runPhotoLookup(file) {
 }
 
 function bindEvents() {
-  document.getElementById('photoInput').addEventListener('change', async (e) => {
+  const handleImageSelect = async (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
     await runPhotoLookup(file);
     e.target.value = '';
-  });
+  };
+
+  document.getElementById('photoInput').addEventListener('change', handleImageSelect);
+  document.getElementById('galleryInput').addEventListener('change', handleImageSelect);
 
   scanner = new BarcodeScannerController({
     videoElement: document.getElementById('barcodeVideo'),
