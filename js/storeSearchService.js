@@ -562,6 +562,9 @@ ${storeBulletLines}
     rows
   };
 
-  writeCachedSearch(cacheKey, finalResult);
+  // บันทึกลงแคช 24 ชม. เฉพาะเมื่อพบข้อมูลราคาจริง เพื่อไม่ให้จำค่าว่างกรณีติดโควตาชั่วคราว
+  if (rows.some((r) => r.found)) {
+    writeCachedSearch(cacheKey, finalResult);
+  }
   return finalResult;
 }
