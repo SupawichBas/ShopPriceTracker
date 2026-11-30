@@ -100,13 +100,17 @@ export function getDailyQuotaUsage() {
   }
 }
 
-function consumeOneDailyScan() {
+function assertDailyQuotaAvailable() {
   const info = getDailyQuotaUsage();
   if (info.used >= info.limit) {
     throw new Error(
       `วันนี้ใช้ครบเพดานโหมดฟรี (${info.limit}/${info.limit} ครั้ง) แล้ว ระบบตัดอัตโนมัติเพื่อป้องกันไม่ให้เสียค่าใช้จ่ายครับ (ยังกดลิงก์เปิดเว็บห้างดูได้ฟรีตามปกติ)`
     );
   }
+}
+
+function recordOneDailyScan() {
+  const info = getDailyQuotaUsage();
   try {
     localStorage.setItem(
       DAILY_QUOTA_STORAGE_KEY,
@@ -409,8 +413,8 @@ export async function searchPricesAcrossAllStores({
     }
   }
 
-  // หักโควตาฟรี 1 ครั้งเมื่อต้องยิงค้นหาจริง
-  consumeOneDailyScan();
+  // ตรวจเพดานรายวันก่อนยิงค้นหาจริง (นับโควตาเฉพาะเมื่อค้นสำเร็จเท่านั้น)
+  assertDailyQuotaAvailable();
 
   const checkedAt = new Date().toLocaleTimeString('th-TH', {
     hour: '2-digit',
@@ -444,11 +448,8 @@ ${storeBulletLines}
       tools: [{ google_search: {} }],
       generationConfig: { temperature: 0.1, maxOutputTokens: 650 }
     });
-  } catch (err) {
-    // หากติด 429 โควตาเต็ม ให้โยนแจ้งเตือนตรง ๆ ไม่เรียกซ้ำ
-    if (String(err.message || '').includes('โควตา')) {
-      throw err;
-    }
+  } catch {
+    // หากโควตาค้นเว็บฟรี (google_search) เต็ม ให้สลับมาใช้โหมด JSON มาตรฐานของรุ่น Flash ฟรี 0 บาทแทน
     data = await callGeminiBackend({
       contents: [{ parts: [{ text: prompt }] }],
       generationConfig: {
@@ -458,6 +459,8 @@ ${storeBulletLines}
       }
     });
   }
+
+  recordOneDailyScan();
 
   const candidate = data?.candidates?.[0];
   const rawText = candidate?.content?.parts?.map((p) => p.text || '').join('\n') || '';

@@ -199,11 +199,9 @@ export default async function handler(req, res) {
           });
         }
 
-        // หากติด 429 (โควตาฟรีรายนาที/รายวันของ Google เต็ม) ให้หยุดทันทีเพื่อไม่ให้สิ้นเปลืองโควตาซ้ำ
+        // หากรุ่นนี้ติดโควตาฟรี (429) ให้ลองสลับไปใช้โควตาฟรีของรุ่น flash ตัวถัดไปในรายการก่อน
         if (lastStatus === 429) {
-          return res.status(429).json({
-            error: 'โควตาใช้งานฟรีของ Google ช่วงนาทีนี้เต็มชั่วคราว กรุณารอประมาณ 1 นาทีแล้วลองใหม่ครับ (ไม่เสียค่าใช้จ่าย)'
-          });
+          continue;
         }
 
         if (lastStatus === 400 && hasSearchTool) {
@@ -220,14 +218,16 @@ export default async function handler(req, res) {
         lastErrText = fetchErr.message || 'Upstream timeout';
       }
 
-      await new Promise((r) => setTimeout(r, 250));
+      await new Promise((r) => setTimeout(r, 200));
     }
 
     return res.status(lastStatus).json({
       error:
-        lastStatus === 503 || lastStatus === 504
-          ? 'เซิร์ฟเวอร์ AI ใช้เวลาตอบนานเกินไปชั่วคราว กรุณากดลองใหม่อีกครั้งครับ'
-          : `Gemini ตอบกลับ ${lastStatus}: ${lastErrText.slice(0, 180)}`
+        lastStatus === 429
+          ? 'โควตาใช้งานฟรีของ Google ช่วงนาทีนี้เต็มชั่วคราว กรุณารอประมาณ 1 นาทีแล้วลองใหม่ครับ (ไม่เสียค่าใช้จ่าย)'
+          : lastStatus === 503 || lastStatus === 504
+            ? 'เซิร์ฟเวอร์ AI ใช้เวลาตอบนานเกินไปชั่วคราว กรุณากดลองใหม่อีกครั้งครับ'
+            : `Gemini ตอบกลับ ${lastStatus}: ${lastErrText.slice(0, 180)}`
     });
   } catch (err) {
     return res.status(500).json({ error: err.message || 'Internal Server Error' });
