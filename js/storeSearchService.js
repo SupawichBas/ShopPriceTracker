@@ -81,23 +81,31 @@ export async function checkServerKeyStatus() {
 }
 
 /**
- * เรียกใช้ Gemini ผ่าน Proxy หลังบ้าน (/api/gemini) โดยไม่มีคีย์ติดอยู่ในฝั่งเบราว์เซอร์
+ * เรียกใช้ Gemini ผ่าน Proxy หลังบ้าน (/api/gemini) พร้อมลองซ้ำอัตโนมัติ 1 ครั้งหากเน็ตสะดุดหรือ 503/504
  */
 async function callGeminiBackend(bodyPayload) {
-  const response = await fetch('./api/gemini', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ bodyPayload })
-  });
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const response = await fetch('./api/gemini', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ bodyPayload })
+    });
 
-  const data = await response.json().catch(() => ({}));
-  if (!response.ok) {
+    const data = await response.json().catch(() => ({}));
+    if (response.ok) {
+      return data;
+    }
+
+    if (attempt === 0 && (response.status === 502 || response.status === 503 || response.status === 504)) {
+      await new Promise((r) => setTimeout(r, 600));
+      continue;
+    }
+
     throw new Error(data.error || `เรียกใช้ AI หลังบ้านไม่สำเร็จ (${response.status})`);
   }
-  return data;
 }
 
-export async function processProductImage(file, maxDimension = 1280, quality = 0.84) {
+export async function processProductImage(file, maxDimension = 900, quality = 0.78) {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onerror = () => reject(new Error('อ่านไฟล์รูปไม่สำเร็จ'));
