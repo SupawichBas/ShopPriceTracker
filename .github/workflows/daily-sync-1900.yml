@@ -1,0 +1,27 @@
+name: Daily Pre-Summary Sync (Phase 2 - Disabled until DB connected)
+
+# ปิดการรันอัตโนมัติรายวันไว้ชั่วคราว เนื่องจากปัจจุบันใช้งานโหมดสแกนค้นหาสด (ยังไม่ต่อ Database)
+# เมื่อเชื่อมต่อ Supabase ในอนาคต สามารถเอาเครื่องหมาย # หน้า schedule ออกได้ทันที
+on:
+  # schedule:
+  #   - cron: '0 12 * * *'
+  workflow_dispatch:
+
+jobs:
+  sync-pre-summary:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Generate Pre-Summary CSV & Push to Webhook / Sheets
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+          APPS_SCRIPT_WEBHOOK_URL: ${{ secrets.APPS_SCRIPT_WEBHOOK_URL }}
+        run: node sync-job/sync_to_csv.mjs

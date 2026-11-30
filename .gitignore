@@ -1,0 +1,35 @@
+# ไฟล์ความลับและคีย์เชื่อมต่อ (ห้ามเอาขึ้น Git เด็ดขาด)
+.env
+.env.*
+*.local
+runtimeConfig.json
+
+# Python cache & virtual environments
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+env/
+
+# Node.js (กรณีใช้งานภายหลัง)
+node_modules/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-lock.yaml
+
+# ไฟล์ฐานข้อมูลในเครื่อง (กรณีทดสอบภายหลัง)
+*.db
+*.sqlite
+*.sqlite3
+data/
+
+# ระบบปฏิบัติการและ Editor
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/
+*.swp
+*.swo

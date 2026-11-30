@@ -1,0 +1,580 @@
+:root {
+  --primary: #0f766e;
+  --primary-dark: #115e59;
+  --navy: #1e3a8a;
+  --outer-bg: #cbd5e1;
+  --bg: #f1f5f9;
+  --surface: #ffffff;
+  --text: #0f172a;
+  --text-muted: #64748b;
+  --border: #e2e8f0;
+  --green-bg: #dcfce7;
+  --green-text: #166534;
+  --green-border: #86efac;
+  --blue-bg: #e0e7ff;
+  --blue-text: #1e40af;
+  --blue-border: #93c5fd;
+  --amber-bg: #fef3c7;
+  --amber-text: #92400e;
+  --amber-border: #fcd34d;
+  --radius: 16px;
+}
+
+* {
+  box-sizing: border-box;
+  -webkit-tap-highlight-color: transparent;
+}
+
+body {
+  margin: 0;
+  padding: 0;
+  font-family: 'Sarabun', 'Segoe UI', Tahoma, sans-serif;
+  font-size: 15px;
+  line-height: 1.45;
+  background: var(--outer-bg);
+  color: var(--text);
+}
+
+/* กรอบหน้าจอมือถือ (เปิดบนคอมเป็นทรงสมาร์ตโฟน เปิดบนมือถือจริงเต็มจอ) */
+.phone-shell {
+  width: 100%;
+  max-width: 430px;
+  min-height: 100vh;
+  margin: 0 auto;
+  background: var(--bg);
+  display: flex;
+  flex-direction: column;
+  box-shadow: 0 0 40px rgba(15, 23, 42, 0.22);
+}
+
+@media (min-width: 500px) {
+  body {
+    padding: 12px 0;
+  }
+  .phone-shell {
+    min-height: calc(100vh - 24px);
+    border-radius: 30px;
+    overflow: hidden;
+    border: 6px solid #1e293b;
+  }
+}
+
+/* ส่วนหัวแอป */
+.app-header {
+  background: linear-gradient(135deg, #0f766e 0%, #1e3a8a 100%);
+  color: #fff;
+  padding: 13px 14px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.brand-title {
+  margin: 0;
+  font-size: 1.06rem;
+  font-weight: 700;
+}
+
+.header-btns {
+  display: flex;
+  gap: 6px;
+}
+
+.pill-header-btn {
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  background: rgba(255, 255, 255, 0.18);
+  color: #fff;
+  border-radius: 999px;
+  padding: 5px 10px;
+  font-family: inherit;
+  font-size: 0.78rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.pill-header-btn.white {
+  background: #fff;
+  color: #0f172a;
+  border-color: #fff;
+}
+
+.main-body {
+  padding: 12px;
+  flex: 1;
+}
+
+/* แถบแจ้งเตือนใส่คีย์ AI (ซ่อนอัตโนมัติเมื่อใส่คีย์แล้ว) */
+.key-notice {
+  background: var(--amber-bg);
+  border: 1px solid var(--amber-border);
+  color: var(--amber-text);
+  border-radius: 12px;
+  padding: 8px 11px;
+  margin-bottom: 10px;
+  font-size: 0.8rem;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+/* การ์ดปุ่มถ่ายรูป / สแกนบาร์โค้ด ด้านบนสุด */
+.capture-card {
+  background: var(--surface);
+  border-radius: var(--radius);
+  padding: 12px;
+  border: 1px solid var(--border);
+  box-shadow: 0 3px 10px rgba(15, 23, 42, 0.05);
+  margin-bottom: 12px;
+}
+
+.big-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.big-btn {
+  border: none;
+  border-radius: 14px;
+  padding: 16px 10px;
+  color: #fff;
+  font-family: inherit;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  text-align: center;
+  transition: transform 0.1s ease;
+}
+
+.big-btn:active {
+  transform: scale(0.97);
+}
+
+.big-btn.photo {
+  background: linear-gradient(135deg, #059669 0%, #0f766e 100%);
+  box-shadow: 0 4px 12px rgba(15, 118, 110, 0.26);
+}
+
+.big-btn.barcode {
+  background: linear-gradient(135deg, #2563eb 0%, #1e3a8a 100%);
+  box-shadow: 0 4px 12px rgba(30, 58, 138, 0.26);
+}
+
+.big-btn-icon {
+  font-size: 1.8rem;
+  line-height: 1;
+}
+
+.big-btn-title {
+  font-size: 1rem;
+  font-weight: 700;
+}
+
+.big-btn-sub {
+  font-size: 0.74rem;
+  opacity: 0.92;
+}
+
+/* ช่องค้นหาตรง / แก้ชื่อของที่สแกนได้ */
+.manual-search-row {
+  display: flex;
+  gap: 6px;
+  margin-top: 10px;
+}
+
+.manual-search-row input {
+  flex: 1;
+  font-family: inherit;
+  font-size: 0.92rem;
+  padding: 9px 11px;
+  border: 1.5px solid #cbd5e1;
+  border-radius: 10px;
+}
+
+.manual-search-row input:focus {
+  outline: none;
+  border-color: var(--primary);
+}
+
+.btn-go {
+  background: var(--navy);
+  color: #fff;
+  border: none;
+  border-radius: 10px;
+  padding: 0 13px;
+  font-family: inherit;
+  font-size: 0.86rem;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+/* กล้องสแกนบาร์โค้ดแบบ Inline */
+.scanner-drawer {
+  display: none;
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+}
+
+.scanner-drawer.open {
+  display: block;
+}
+
+.video-box {
+  width: 100%;
+  aspect-ratio: 16 / 10;
+  background: #0f172a;
+  border-radius: 12px;
+  overflow: hidden;
+  margin-bottom: 6px;
+}
+
+.video-box video {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+/* ปุ่มตัวอย่างทดลองกดดูผลทันที */
+.sample-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+  margin-top: 10px;
+  padding-top: 8px;
+  border-top: 1px dashed var(--border);
+  font-size: 0.76rem;
+  color: var(--text-muted);
+}
+
+.sample-chip {
+  border: 1px solid #cbd5e1;
+  background: #f8fafc;
+  color: var(--text);
+  border-radius: 999px;
+  padding: 3px 9px;
+  font-family: inherit;
+  font-size: 0.75rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.sample-chip:hover {
+  border-color: var(--primary);
+  color: var(--primary);
+}
+
+/* สถานะกำลังค้นหาทุกห้าง */
+.loading-box {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 22px 14px;
+  text-align: center;
+  margin-bottom: 12px;
+}
+
+.spinner {
+  width: 32px;
+  height: 32px;
+  border: 3.5px solid #cbd5e1;
+  border-top-color: var(--primary);
+  border-radius: 50%;
+  margin: 0 auto 10px auto;
+  animation: spin 0.75s linear infinite;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* การ์ดผลลัพธ์การเทียบราคาทุกห้าง */
+.result-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 12px;
+  box-shadow: 0 3px 10px rgba(15, 23, 42, 0.05);
+}
+
+.detected-item-header {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--border);
+}
+
+.detected-thumb {
+  width: 54px;
+  height: 54px;
+  border-radius: 10px;
+  object-fit: cover;
+  border: 1px solid var(--border);
+  background: #f8fafc;
+  flex-shrink: 0;
+}
+
+.detected-title {
+  margin: 0;
+  font-size: 1.03rem;
+  font-weight: 700;
+  line-height: 1.3;
+}
+
+.detected-meta {
+  font-size: 0.75rem;
+  color: var(--text-muted);
+  margin-top: 2px;
+}
+
+/* แบนเนอร์สรุปห้างถูกที่สุด */
+.winner-banner {
+  background: var(--green-bg);
+  border: 1px solid var(--green-border);
+  color: var(--green-text);
+  border-radius: 12px;
+  padding: 9px 11px;
+  margin: 10px 0;
+}
+
+.winner-main {
+  font-size: 0.96rem;
+  font-weight: 700;
+}
+
+.winner-sub {
+  font-size: 0.78rem;
+  margin-top: 2px;
+}
+
+/* ช่องคำนวณกำไรเสริม (ไม่บังคับ) */
+.profit-calc-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  background: #f8fafc;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 6px 10px;
+  margin-bottom: 10px;
+  font-size: 0.8rem;
+}
+
+.profit-calc-bar input {
+  width: 84px;
+  padding: 5px 7px;
+  border: 1px solid #cbd5e1;
+  border-radius: 7px;
+  font-family: inherit;
+  font-size: 0.88rem;
+  font-weight: 700;
+  text-align: right;
+}
+
+/* ตารางเทียบราคาทุกห้างพร้อมบอกแหล่งที่มา */
+.store-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.84rem;
+}
+
+.store-table th {
+  background: #f8fafc;
+  color: var(--text-muted);
+  font-size: 0.73rem;
+  font-weight: 700;
+  padding: 6px;
+  text-align: left;
+  border-top: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
+}
+
+.store-table td {
+  padding: 9px 6px;
+  border-bottom: 1px solid #f1f5f9;
+  vertical-align: top;
+}
+
+.store-table tr.best-row {
+  background: #f0fdf4;
+}
+
+.store-name {
+  font-weight: 700;
+  color: var(--text);
+}
+
+.pack-note {
+  font-size: 0.72rem;
+  color: var(--text-muted);
+  margin-top: 2px;
+}
+
+.unit-price {
+  font-size: 0.98rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.profit-inline {
+  font-size: 0.72rem;
+  font-weight: 700;
+  margin-top: 2px;
+  white-space: nowrap;
+}
+
+.profit-inline.good {
+  color: #166534;
+}
+
+.profit-inline.low {
+  color: #dc2626;
+}
+
+.source-badge {
+  display: inline-block;
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: 0.7rem;
+  font-weight: 700;
+  background: var(--blue-bg);
+  color: var(--blue-text);
+  border: 1px solid var(--blue-border);
+  white-space: nowrap;
+}
+
+.source-detail {
+  font-size: 0.71rem;
+  color: var(--text-muted);
+  margin-top: 2px;
+}
+
+.source-link {
+  display: inline-block;
+  margin-top: 3px;
+  font-size: 0.73rem;
+  font-weight: 700;
+  color: var(--primary);
+  text-decoration: none;
+}
+
+.source-link:hover {
+  text-decoration: underline;
+}
+
+/* กล่องรวมลิงก์แหล่งอ้างอิงจริงจาก Google Search */
+.grounding-box {
+  margin-top: 10px;
+  padding-top: 8px;
+  border-top: 1px dashed var(--border);
+  font-size: 0.75rem;
+  color: var(--text-muted);
+}
+
+.grounding-box a {
+  color: var(--navy);
+  text-decoration: none;
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  margin-top: 3px;
+}
+
+/* ประวัติที่เพิ่งสแกนในรอบนี้ (เก็บในหน่วยความจำชั่วคราว ไม่ลง Database) */
+.recent-strip {
+  margin-top: 12px;
+  font-size: 0.76rem;
+  color: var(--text-muted);
+}
+
+.recent-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: 5px;
+}
+
+/* Modal ตั้งค่า API Key */
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  background: rgba(15, 23, 42, 0.55);
+  display: none;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+}
+
+.modal-backdrop.open {
+  display: flex;
+}
+
+.modal-box {
+  background: #fff;
+  width: 100%;
+  max-width: 390px;
+  border-radius: 16px;
+  padding: 16px;
+}
+
+.modal-box input {
+  width: 100%;
+  padding: 9px 11px;
+  border: 1.5px solid #cbd5e1;
+  border-radius: 10px;
+  font-family: inherit;
+  font-size: 0.92rem;
+  margin: 8px 0 12px 0;
+}
+
+.btn {
+  border: none;
+  border-radius: 10px;
+  padding: 9px 14px;
+  font-family: inherit;
+  font-size: 0.86rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.btn-primary {
+  background: var(--primary);
+  color: #fff;
+}
+
+.btn-outline {
+  background: #f1f5f9;
+  color: var(--text);
+}
+
+.toast {
+  position: fixed;
+  bottom: 20px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 120;
+  background: #0f172a;
+  color: #fff;
+  padding: 8px 15px;
+  border-radius: 999px;
+  font-size: 0.82rem;
+  font-weight: 600;
+  display: none;
+}
+
+.toast.show {
+  display: block;
+}

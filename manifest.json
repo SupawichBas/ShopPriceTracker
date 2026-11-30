@@ -1,0 +1,19 @@
+{
+  "name": "เช็กราคาและกำไรสินค้าร้านเรา",
+  "short_name": "เช็กราคาร้าน",
+  "description": "เว็บแอปเปรียบเทียบราคาซื้อ-ขายสินค้า และซิงก์สรุปข้อมูลเข้า Google Sheets อัตโนมัติ สำหรับร้านค้าปลีกครอบครัว",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f8fafc",
+  "theme_color": "#0f766e",
+  "lang": "th",
+  "icons": [
+    {
+      "src": "./icons/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

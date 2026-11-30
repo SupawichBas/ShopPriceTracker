@@ -1,0 +1,11 @@
+{
+  "name": "family-shop-price-tracker",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "เว็บแอปมือถือสแกนบาร์โค้ดและถ่ายรูปสินค้าเพื่อค้นเทียบราคาทุกห้างพร้อมระบุแหล่งที่มา",
+  "scripts": {
+    "test": "python tests/verify_repo.py",
+    "start": "python server.py"
+  }
+}
