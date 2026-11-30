@@ -4,6 +4,8 @@
 
 import {
   SUPERMARKETS,
+  getDailyQuotaUsage,
+  checkCooldownGuard,
   loadSelectedStoreCodes,
   saveSelectedStoreCodes,
   buildStoreSearchUrl,
@@ -54,6 +56,14 @@ function getSelectedStoreNamesText() {
   return SUPERMARKETS.filter((s) => set.has(s.code))
     .map((s) => s.shortName)
     .join(', ');
+}
+
+function renderQuotaBadge() {
+  const q = getDailyQuotaUsage();
+  const el = document.getElementById('dailyQuotaBadge');
+  if (el) {
+    el.textContent = `วันนี้ใช้ไป ${q.used}/${q.limit} ครั้ง`;
+  }
 }
 
 function renderStoreSelectorChips() {
@@ -227,7 +237,7 @@ function renderResult() {
         <div style="flex:1;min-width:0;">
           <h2 class="detected-title">${escapeHtml(res.productName)}</h2>
           <div class="detected-meta">
-            ${res.barcode ? `บาร์โค้ด: ${escapeHtml(res.barcode)} · ` : ''}${escapeHtml(res.identifiedBy || 'ค้นหาตามร้านที่เลือก')}
+            ${res.barcode ? `บาร์โค้ด: ${escapeHtml(res.barcode)} · ` : ''}${escapeHtml(res.identifiedBy || 'ค้นหาตามร้านที่เลือก')}${res.fromCache ? ' · ⚡ ดึงจากความจำวันนี้ (ฟรี 0 โควตา)' : ''}
           </div>
         </div>
       </div>
@@ -311,6 +321,13 @@ async function runBarcodeOrTextLookup(rawInput, sourceLabel = 'ค้นหา�
   const cleaned = (rawInput || '').trim();
   if (!cleaned) return;
 
+  try {
+    checkCooldownGuard();
+  } catch (cdErr) {
+    showToast(cdErr.message);
+    return;
+  }
+
   state.lastError = '';
   document.getElementById('queryInput').value = cleaned;
   const isBarcode = /^\d{8,14}$/.test(cleaned);
@@ -352,8 +369,10 @@ async function runBarcodeOrTextLookup(rawInput, sourceLabel = 'ค้นหา�
 
     state.currentResult = finalObj;
     pushRecentResult(finalObj);
+    renderQuotaBadge();
     renderResult();
   } catch (err) {
+    renderQuotaBadge();
     state.lastError = err.message || 'เกิดข้อผิดพลาดในการค้นหาราคา';
     renderResult();
     showToast(state.lastError);
@@ -363,6 +382,13 @@ async function runBarcodeOrTextLookup(rawInput, sourceLabel = 'ค้นหา�
 }
 
 async function runPhotoLookup(file) {
+  try {
+    checkCooldownGuard();
+  } catch (cdErr) {
+    showToast(cdErr.message);
+    return;
+  }
+
   state.lastError = '';
   setLoading(true, 'กำลังอ่านฉลากสินค้าจากรูปที่เลือก...', 'กำลังย่อขนาดรูปและวิเคราะห์ชื่อสินค้า');
 
@@ -430,8 +456,10 @@ async function runPhotoLookup(file) {
 
     state.currentResult = finalObj;
     pushRecentResult(finalObj);
+    renderQuotaBadge();
     renderResult();
   } catch (err) {
+    renderQuotaBadge();
     state.lastError = err.message || 'อ่านรูปสินค้าไม่สำเร็จ';
     renderResult();
     showToast(state.lastError);
@@ -531,6 +559,7 @@ function bindEvents() {
 }
 
 document.addEventListener('DOMContentLoaded', async () => {
+  renderQuotaBadge();
   renderStoreSelectorChips();
   bindEvents();
   renderResult();

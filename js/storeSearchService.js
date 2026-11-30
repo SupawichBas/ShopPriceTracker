@@ -1,9 +1,19 @@
 /**
- * บริการหลักแบบเรียกใช้คีย์ที่ฝังไว้ฝั่งหลังบ้าน (/api/gemini บน Vercel หรือไฟล์ .env ในเครื่อง)
- * รองรับการเลือกร้านค้าที่จะเปรียบเทียบก่อนค้นหา และจดจำตัวเลือกร้านไว้ในเครื่องอัตโนมัติ
+ * บริการหลักพร้อมระบบดักป้องกันไม่ให้เสียเงิน (Zero-Cost Protection):
+ * 1. แคชผลลัพธ์ในเครื่อง 24 ชั่วโมง (ค้นซ้ำสินค้าเดิมในวันเดียวกัน ใช้ 0 โควตา / 0 บาท)
+ * 2. จำกัดเพดานสแกนสูงสุด 80 ครั้ง/วัน/เครื่อง (ต่ำกว่าเพดานโควตาฟรีของ Google เสมอ)
+ * 3. ป้องกันการกดปุ่มซ้ำรัว (Cooldown 2.5 วินาที)
+ * 4. ส่ง Header เฉพาะแอป (X-Shop-Guard: free-tier-only) และล็อก maxOutputTokens
  */
 
 const SELECTED_STORES_STORAGE_KEY = 'fsp_selected_stores_v1';
+const DAILY_QUOTA_STORAGE_KEY = 'fsp_daily_free_quota_v1';
+const PRICE_CACHE_STORAGE_KEY = 'fsp_price_cache_24h_v1';
+
+export const DAILY_FREE_SCAN_LIMIT = 80;
+const CACHE_TTL_MS = 24 * 60 * 60 * 1000; // 24 ชั่วโมง
+const COOLDOWN_MS = 2500;
+let lastActionTimestamp = 0;
 
 export const SUPERMARKETS = [
   {
@@ -71,6 +81,86 @@ export const SUPERMARKETS = [
   }
 ];
 
+function getTodayKey() {
+  const now = new Date();
+  const yyyy = now.getFullYear();
+  const mm = String(now.getMonth() + 1).padStart(2, '0');
+  const dd = String(now.getDate()).padStart(2, '0');
+  return `${yyyy}-${mm}-${dd}`;
+}
+
+export function getDailyQuotaUsage() {
+  const today = getTodayKey();
+  try {
+    const raw = JSON.parse(localStorage.getItem(DAILY_QUOTA_STORAGE_KEY) || '{}');
+    const used = raw.day === today ? Number(raw.used || 0) : 0;
+    return { day: today, used, limit: DAILY_FREE_SCAN_LIMIT };
+  } catch {
+    return { day: today, used: 0, limit: DAILY_FREE_SCAN_LIMIT };
+  }
+}
+
+function consumeOneDailyScan() {
+  const info = getDailyQuotaUsage();
+  if (info.used >= info.limit) {
+    throw new Error(
+      `วันนี้ใช้ครบเพดานโหมดฟรี (${info.limit}/${info.limit} ครั้ง) แล้ว ระบบตัดอัตโนมัติเพื่อป้องกันไม่ให้เสียค่าใช้จ่ายครับ (ยังกดลิงก์เปิดเว็บห้างดูได้ฟรีตามปกติ)`
+    );
+  }
+  try {
+    localStorage.setItem(
+      DAILY_QUOTA_STORAGE_KEY,
+      JSON.stringify({ day: info.day, used: info.used + 1 })
+    );
+  } catch {
+    // ignore storage errors
+  }
+}
+
+export function checkCooldownGuard() {
+  const now = Date.now();
+  if (now - lastActionTimestamp < COOLDOWN_MS) {
+    throw new Error('กรุณารอสักครู่ก่อนกดซ้ำ เพื่อประหยัดโควตาใช้งานฟรีครับ');
+  }
+  lastActionTimestamp = now;
+}
+
+function makeCacheKey(productName, barcode, storeCodes) {
+  const normQuery = (barcode || productName || '').trim().toLowerCase().replace(/\s+/g, ' ');
+  const sortedStores = [...(storeCodes || [])].sort().join(',');
+  return `${normQuery}::${sortedStores}`;
+}
+
+function readCachedSearch(cacheKey) {
+  try {
+    const map = JSON.parse(localStorage.getItem(PRICE_CACHE_STORAGE_KEY) || '{}');
+    const hit = map[cacheKey];
+    if (!hit || !hit.savedAt || Date.now() - hit.savedAt > CACHE_TTL_MS) {
+      return null;
+    }
+    return hit.result;
+  } catch {
+    return null;
+  }
+}
+
+function writeCachedSearch(cacheKey, resultObj) {
+  try {
+    const map = JSON.parse(localStorage.getItem(PRICE_CACHE_STORAGE_KEY) || '{}');
+    const now = Date.now();
+    const entries = Object.entries(map)
+      .filter(([, v]) => v && now - v.savedAt <= CACHE_TTL_MS)
+      .sort((a, b) => b[1].savedAt - a[1].savedAt)
+      .slice(0, 50);
+
+    const nextMap = Object.fromEntries(entries);
+    nextMap[cacheKey] = { savedAt: now, result: resultObj };
+    localStorage.setItem(PRICE_CACHE_STORAGE_KEY, JSON.stringify(nextMap));
+  } catch {
+    // ignore cache write errors
+  }
+}
+
 export function loadSelectedStoreCodes() {
   const allCodes = SUPERMARKETS.map((s) => s.code);
   try {
@@ -92,7 +182,7 @@ export function saveSelectedStoreCodes(codes) {
   try {
     localStorage.setItem(SELECTED_STORES_STORAGE_KEY, JSON.stringify(finalCodes));
   } catch {
-    // ignore storage quota errors
+    // ignore
   }
   return finalCodes;
 }
@@ -113,25 +203,20 @@ export async function checkServerKeyStatus() {
 }
 
 async function callGeminiBackend(bodyPayload) {
-  for (let attempt = 0; attempt < 2; attempt++) {
-    const response = await fetch('./api/gemini', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ bodyPayload })
-    });
+  const response = await fetch('./api/gemini', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'X-Shop-Guard': 'free-tier-only'
+    },
+    body: JSON.stringify({ bodyPayload })
+  });
 
-    const data = await response.json().catch(() => ({}));
-    if (response.ok) {
-      return data;
-    }
-
-    if (attempt === 0 && (response.status === 502 || response.status === 503 || response.status === 504)) {
-      await new Promise((r) => setTimeout(r, 600));
-      continue;
-    }
-
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) {
     throw new Error(data.error || `เรียกใช้ AI หลังบ้านไม่สำเร็จ (${response.status})`);
   }
+  return data;
 }
 
 export async function processProductImage(file, maxDimension = 900, quality = 0.78) {
@@ -239,12 +324,20 @@ export async function lookupOpenFoodFacts(barcode) {
 }
 
 export async function identifyProductFromImage(processedImg) {
+  // ตรวจเพดานรายวันก่อนส่งรูปให้ AI
+  const quota = getDailyQuotaUsage();
+  if (quota.used >= quota.limit) {
+    throw new Error(
+      `วันนี้ใช้ครบเพดานโหมดฟรี (${quota.limit}/${quota.limit} ครั้ง) แล้ว ระบบตัดอัตโนมัติเพื่อไม่ให้เสียเงินครับ`
+    );
+  }
+
   const prompt = `ดูรูปสินค้านี้แล้วอ่านฉลากภาษาไทย/อังกฤษอย่างละเอียด ตอบกลับเป็น JSON เท่านั้น:
 {
-  "product_name": "ชื่อสินค้า ยี่ห้อ สูตร และขนาดบรรจุ (เช่น สบู่เร่งผิวขาว Brand Jane หรือ น้ำปลาแท้ ทิพรส 700 มล.)",
+  "product_name": "ชื่อสินค้า ยี่ห้อ สูตร และขนาดบรรจุ",
   "unit": "หน่วยนับย่อย เช่น ก้อน, ขวด, ซอง, กระป๋อง, ถุง, กล่อง, ชิ้น",
   "barcode": "เลขบาร์โค้ดถ้าเห็นชัดในภาพ หรือค่าว่าง",
-  "label_price": "ตัวเลขราคาที่พิมพ์อยู่บนฉลากสินค้าถ้าเห็นชัดเจน เช่น 20 หรือค่าว่างถ้าไม่มี"
+  "label_price": "ตัวเลขราคาบนฉลากถ้ามี หรือค่าว่าง"
 }`;
 
   const data = await callGeminiBackend({
@@ -263,6 +356,7 @@ export async function identifyProductFromImage(processedImg) {
     ],
     generationConfig: {
       temperature: 0.1,
+      maxOutputTokens: 250,
       responseMimeType: 'application/json'
     }
   });
@@ -286,26 +380,42 @@ export async function identifyProductFromImage(processedImg) {
   };
 }
 
-/**
- * ค้นหาราคาเฉพาะร้านค้าที่ผู้ใช้ติ๊กเลือกไว้เท่านั้น (ทั้งเร็วขึ้นและตรงความต้องการ)
- */
 export async function searchPricesAcrossAllStores({
   productName,
   barcode,
   unit = 'ชิ้น',
   labelPrice = null,
-  selectedStoreCodes = null
+  selectedStoreCodes = null,
+  forceRefresh = false
 }) {
+  const chosenCodes =
+    selectedStoreCodes && selectedStoreCodes.length > 0
+      ? selectedStoreCodes
+      : loadSelectedStoreCodes();
+  const chosenSet = new Set(chosenCodes);
+  const targetStores = SUPERMARKETS.filter((s) => chosenSet.has(s.code));
+  const activeStores = targetStores.length > 0 ? targetStores : SUPERMARKETS;
+
+  // เช็กจากแคช 24 ชั่วโมงก่อนเสมอ ถ้าเคยค้นแล้ววันนี้ ดึงขึ้นมาฟรีทันที 0 โควตา!
+  const cacheKey = makeCacheKey(productName, barcode, activeStores.map((s) => s.code));
+  if (!forceRefresh) {
+    const cached = readCachedSearch(cacheKey);
+    if (cached) {
+      return {
+        ...cached,
+        labelPrice: labelPrice ?? cached.labelPrice ?? null,
+        fromCache: true
+      };
+    }
+  }
+
+  // หักโควตาฟรี 1 ครั้งเมื่อต้องยิงค้นหาจริง
+  consumeOneDailyScan();
+
   const checkedAt = new Date().toLocaleTimeString('th-TH', {
     hour: '2-digit',
     minute: '2-digit'
   });
-
-  const chosenSet = new Set(
-    selectedStoreCodes && selectedStoreCodes.length > 0 ? selectedStoreCodes : loadSelectedStoreCodes()
-  );
-  const targetStores = SUPERMARKETS.filter((s) => chosenSet.has(s.code));
-  const activeStores = targetStores.length > 0 ? targetStores : SUPERMARKETS;
 
   const searchTarget =
     productName && barcode
@@ -320,29 +430,11 @@ export async function searchPricesAcrossAllStores({
 
   const allowedCodesUnion = activeStores.map((st) => st.code).join('|');
 
-  const prompt = `ช่วยค้นหาข้อมูลราคาขายปัจจุบันในประเทศไทยของ ${searchTarget}
-เฉพาะจากร้านค้าที่เลือกไว้ต่อไปนี้เท่านั้น:
+  const prompt = `ค้นหาราคาขายปัจจุบันในไทยของ ${searchTarget} เฉพาะร้านต่อไปนี้:
 ${storeBulletLines}
-
-ข้อกำหนดสำคัญ:
-- หากร้านใดขายแบบแพ็ค/ลัง ให้หารเป็นราคาเฉลี่ยต่อ 1 ${unit} ใส่ใน price_per_unit และอธิบายแพ็คใน pack_detail
-- หากร้านใดไม่มีวางจำหน่ายหรือไม่พบข้อมูลราคาจริงบนเว็บ ให้ใส่ "found": false และ "price_per_unit": null ห้ามเดาราคาเองเด็ดขาด!
-- ตอบกลับเป็น JSON เท่านั้น ตามรูปแบบนี้:
+กฎ: ถ้าร้านใดขายเป็นแพ็คให้หารเฉลี่ยต่อ 1 ${unit} ใส่ price_per_unit พร้อมระบุแพ็คใน pack_detail ถ้าร้านใดไม่พบราคาจริงให้ใส่ "found": false, "price_per_unit": null ห้ามเดาเอง ตอบเป็น JSON เท่านั้น:
 \`\`\`json
-{
-  "resolved_product_name": "${productName || barcode}",
-  "unit": "${unit}",
-  "stores": [
-    {
-      "store_code": "${activeStores[0].code}",
-      "found": true,
-      "price_per_unit": 28.5,
-      "pack_detail": "รายละเอียดขนาดแพ็ค",
-      "source_note": "${activeStores[0].sourceTitle}",
-      "source_url": "https://..."
-    }
-  ]
-}
+{"resolved_product_name":"${productName || barcode}","unit":"${unit}","stores":[{"store_code":"${activeStores[0].code}","found":true,"price_per_unit":0,"pack_detail":"","source_note":"","source_url":""}]}
 \`\`\``;
 
   let data;
@@ -350,13 +442,18 @@ ${storeBulletLines}
     data = await callGeminiBackend({
       contents: [{ parts: [{ text: prompt }] }],
       tools: [{ google_search: {} }],
-      generationConfig: { temperature: 0.1 }
+      generationConfig: { temperature: 0.1, maxOutputTokens: 650 }
     });
-  } catch {
+  } catch (err) {
+    // หากติด 429 โควตาเต็ม ให้โยนแจ้งเตือนตรง ๆ ไม่เรียกซ้ำ
+    if (String(err.message || '').includes('โควตา')) {
+      throw err;
+    }
     data = await callGeminiBackend({
       contents: [{ parts: [{ text: prompt }] }],
       generationConfig: {
         temperature: 0.1,
+        maxOutputTokens: 650,
         responseMimeType: 'application/json'
       }
     });
@@ -372,13 +469,14 @@ ${storeBulletLines}
         {
           parts: [
             {
-              text: `แปลงข้อมูลผลการค้นหาราคาต่อไปนี้ให้อยู่ในรูป JSON ตามโครงสร้าง {"resolved_product_name":"...","unit":"${unit}","stores":[{"store_code":"${allowedCodesUnion}","found":true,"price_per_unit":0,"pack_detail":"...","source_note":"...","source_url":""}]} โดยร้านที่ไม่พบราคาให้ใส่ found: false และ price_per_unit: null เท่านั้น:\n\n${rawText}`
+              text: `แปลงผลค้นหาราคาต่อไปนี้เป็น JSON โครงสร้าง {"resolved_product_name":"...","unit":"${unit}","stores":[{"store_code":"${allowedCodesUnion}","found":true,"price_per_unit":0,"pack_detail":"...","source_note":"...","source_url":""}]} ร้านที่ไม่พบราคาใส่ found: false, price_per_unit: null:\n${rawText}`
             }
           ]
         }
       ],
       generationConfig: {
         temperature: 0,
+        maxOutputTokens: 600,
         responseMimeType: 'application/json'
       }
     });
@@ -449,14 +547,18 @@ ${storeBulletLines}
     return 0;
   });
 
-  return {
+  const finalResult = {
     productName: finalProductName,
     barcode: barcode || '',
     unit: finalUnit,
     labelPrice,
     checkedAt,
     usedLiveAi: true,
+    fromCache: false,
     groundingSources,
     rows
   };
+
+  writeCachedSearch(cacheKey, finalResult);
+  return finalResult;
 }

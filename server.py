@@ -65,7 +65,8 @@ def get_candidate_models(api_key):
             name = m.get('name', '').replace('models/', '')
             if (
                 name.startswith('gemini-')
-                and not any(x in name for x in ('1.0', '1.5', '2.0', '2.5', 'tts', 'image', 'robotics', 'computer-use', 'thinking'))
+                and 'flash' in name
+                and not any(x in name for x in ('pro', 'ultra', '1.0', '1.5', '2.0', '2.5', 'tts', 'image', 'robotics', 'computer-use', 'thinking'))
             ):
                 valid.append(name)
 
