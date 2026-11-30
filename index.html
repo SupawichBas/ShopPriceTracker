@@ -14,20 +14,18 @@
 </head>
 <body>
   <div class="phone-shell">
-    <!-- แถบหัวแอปแบบมือถือ -->
+    <!-- แถบหัวแอปแบบมือถือ (ฝังคีย์ไว้หลังบ้านแล้ว เปิดปุ๊บใช้งานได้ทันที ไม่ต้องกรอกคีย์) -->
     <header class="app-header">
       <h1 class="brand-title">🔍 สแกนเทียบราคาทุกห้าง</h1>
       <div class="header-btns">
         <button id="btnSpeakResult" type="button" class="pill-header-btn white">🔊 ฟังสรุป</button>
-        <button id="btnOpenKeyModal" type="button" class="pill-header-btn">🔑 AI Key</button>
       </div>
     </header>
 
     <main class="main-body">
-      <!-- แจ้งเตือนใส่ Gemini API Key เพื่อเปิดค้นหาสดจริง (ซ่อนเมื่อใส่คีย์แล้ว) -->
-      <div id="apiKeyBanner" class="key-notice" style="display:none;">
-        <span>ใส่ <strong>Gemini API Key (ฟรี)</strong> เพื่อถ่ายรูปของจริงและค้นราคาสดทุกห้าง</span>
-        <button id="btnBannerKey" type="button" class="sample-chip" style="flex-shrink:0;">ใส่คีย์</button>
+      <!-- แจ้งเตือนเฉพาะกรณีผู้ดูแลยังไม่ได้ใส่ GEMINI_API_KEY ใน Vercel / .env -->
+      <div id="serverConfigNotice" class="key-notice" style="display:none;">
+        <span>⚠️ ผู้ดูแลระบบ: กรุณาตั้งค่า <strong>GEMINI_API_KEY</strong> ใน Vercel Environment Variables (หรือไฟล์ <code>.env</code> ในเครื่อง)</span>
       </div>
 
       <!-- ส่วนที่ 1: เข้ามาถึงกด "ถ่ายรูปสินค้า" หรือ "สแกนบาร์โค้ด" ได้เลย -->
@@ -77,34 +75,19 @@
         <div class="spinner"></div>
         <strong id="loadingTitle">กำลังวิเคราะห์สินค้า...</strong>
         <div id="loadingSub" style="font-size:0.8rem;color:var(--text-muted);margin-top:4px;">
-          กำลังเช็กราคาจาก แม็คโคร, โลตัส, บิ๊กซี, ท็อปส์ และเซเว่น
+          กำลังเช็กราคาจาก แม็คโคร, โลตัส, บิ๊กซี, ท็อปส์, เซเว่น, Shopee และ Lazada
         </div>
       </div>
 
       <!-- ส่วนที่ 2: ตารางเปรียบเทียบราคาทุกห้าง + แหล่งที่มาชัดเจน -->
       <section id="resultSection"></section>
 
-      <!-- รายการที่เพิ่งสแกนในรอบนี้ (อยู่ในหน้าจอชั่วคราว ไม่บันทึก Database) -->
+      <!-- รายการที่เพิ่งสแกนในรอบนี้ -->
       <div id="recentSection" class="recent-strip" style="display:none;">
         <span>เพิ่งสแกนเมื่อสักครู่:</span>
         <div id="recentChips" class="recent-chips"></div>
       </div>
     </main>
-  </div>
-
-  <!-- Modal ใส่ Gemini API Key -->
-  <div id="keyModal" class="modal-backdrop" role="dialog" aria-modal="true">
-    <div class="modal-box">
-      <h3 style="margin:0 0 6px 0;font-size:1.05rem;">🔑 ตั้งค่า Gemini API Key (ฟรี)</h3>
-      <p style="margin:0;font-size:0.8rem;color:var(--text-muted);">
-        ใช้สำหรับให้ AI อ่านรูปถ่ายสินค้าจริงและค้นหาราคาสดจากเว็บทุกห้าง (ขอคีย์ฟรีได้ที่ aistudio.google.com เก็บไว้ในเครื่องนี้เท่านั้น ไม่ใช้ Database)
-      </p>
-      <input id="geminiKeyInput" type="password" placeholder="วางคีย์ AIzaSy..." />
-      <div style="display:flex;gap:8px;">
-        <button id="btnSaveKey" type="button" class="btn btn-primary" style="flex:1;">บันทึกคีย์</button>
-        <button id="btnCloseKeyModal" type="button" class="btn btn-outline">ปิด</button>
-      </div>
-    </div>
   </div>
 
   <div id="toastBanner" class="toast"></div>

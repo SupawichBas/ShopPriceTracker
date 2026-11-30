@@ -1,13 +1,11 @@
 /**
- * หน้าควบคุมหลักแบบไม่ต้องใช้ Database:
- * ถ่ายรูปสินค้า หรือ สแกนบาร์โค้ด -> ค้นหาราคาทุกห้างหลัก -> แสดงตารางเปรียบเทียบพร้อมแหล่งที่มาทันที
+ * หน้าควบคุมหลัก (ฝังคีย์ไว้หลังบ้านแล้ว เปิดปุ๊บสแกนและถ่ายรูปเทียบราคาได้เลย 100%)
  */
 
 import {
   SUPERMARKETS,
   buildStoreSearchUrl,
-  getSavedGeminiKey,
-  saveGeminiKey,
+  checkServerKeyStatus,
   processProductImage,
   lookupOpenFoodFacts,
   identifyProductFromImage,
@@ -55,11 +53,6 @@ function setLoading(isLoading, title = '', sub = '') {
   if (sub) document.getElementById('loadingSub').textContent = sub;
 }
 
-function refreshKeyBanner() {
-  const hasKey = Boolean(getSavedGeminiKey());
-  document.getElementById('apiKeyBanner').style.display = hasKey ? 'none' : 'flex';
-}
-
 function pushRecentResult(result) {
   state.recentHistory = [
     result,
@@ -96,9 +89,9 @@ function renderResult() {
       ${errHtml}
       <div class="result-card" style="text-align:center;padding:28px 16px;color:var(--text-muted);">
         <div style="font-size:2rem;margin-bottom:6px;">📷</div>
-        <strong style="color:var(--text);">ยังไม่ได้สแกนสินค้า</strong>
+        <strong style="color:var(--text);">พร้อมสแกนสินค้า</strong>
         <div style="font-size:0.82rem;margin-top:4px;">
-          กดปุ่ม <strong>ถ่ายรูปสินค้า</strong> หรือ <strong>สแกนบาร์โค้ด</strong> ด้านบน (หรือพิมพ์ชื่อสินค้าแล้วกดค้นทุกห้าง) เพื่อดึงราคาจริงมาเทียบกันครับ
+          กดปุ่ม <strong>ถ่ายรูปสินค้า</strong> หรือ <strong>สแกนบาร์โค้ด</strong> ด้านบน เพื่อค้นหาราคาเทียบทุกห้างได้ทันทีครับ
         </div>
       </div>
     `;
@@ -132,11 +125,7 @@ function renderResult() {
       : '';
     winnerHtml = `
       <div class="key-notice" style="margin:10px 0;">
-        <span>${
-          res.usedLiveAi
-            ? `ไม่พบสินค้าชิ้นนี้วางขายบนหน้าเว็บห้างหลัก${labelNote} สามารถกดปุ่มด้านขวาเพื่อเปิดค้นในแต่ละห้าง/แอปโดยตรงได้ครับ`
-            : 'ยังไม่ได้ใส่ Gemini API Key ระบบจึงเตรียมปุ่มเปิดหน้าค้นหาของทุกห้างไว้ให้กดเทียบทันทีครับ'
-        }</span>
+        <span>ไม่พบสินค้าชิ้นนี้วางขายบนหน้าเว็บห้างหลัก${labelNote} สามารถกดปุ่มด้านขวาเพื่อเปิดค้นในแต่ละห้าง/แอปโดยตรงได้ครับ</span>
       </div>
     `;
   }
@@ -296,7 +285,6 @@ async function runBarcodeOrTextLookup(rawInput, sourceLabel = 'ค้นหา�
   state.lastError = '';
   document.getElementById('queryInput').value = cleaned;
   const isBarcode = /^\d{8,14}$/.test(cleaned);
-  const apiKey = getSavedGeminiKey();
 
   setLoading(
     true,
@@ -320,14 +308,11 @@ async function runBarcodeOrTextLookup(rawInput, sourceLabel = 'ค้นหา�
       }
     }
 
-    const searchResult = await searchPricesAcrossAllStores(
-      {
-        productName: productName || cleaned,
-        barcode: isBarcode ? cleaned : '',
-        unit
-      },
-      apiKey
-    );
+    const searchResult = await searchPricesAcrossAllStores({
+      productName: productName || cleaned,
+      barcode: isBarcode ? cleaned : '',
+      unit
+    });
 
     const finalObj = {
       ...searchResult,
@@ -348,30 +333,14 @@ async function runBarcodeOrTextLookup(rawInput, sourceLabel = 'ค้นหา�
 }
 
 async function runPhotoLookup(file) {
-  const apiKey = getSavedGeminiKey();
   state.lastError = '';
   setLoading(true, 'กำลังอ่านฉลากสินค้าจากรูปที่เลือก...', 'กำลังย่อขนาดรูปและวิเคราะห์ชื่อสินค้า');
 
   let processed = null;
   try {
     processed = await processProductImage(file);
+    const identified = await identifyProductFromImage(processed);
 
-    if (!apiKey) {
-      if (processed.detectedBarcode) {
-        await runBarcodeOrTextLookup(processed.detectedBarcode, 'ตรวจพบบาร์โค้ดจากรูปถ่าย');
-        if (state.currentResult) {
-          state.currentResult.previewUrl = processed.previewUrl;
-          renderResult();
-        }
-        return;
-      }
-      setLoading(false);
-      document.getElementById('keyModal').classList.add('open');
-      showToast('กรุณาใส่ Gemini API Key ฟรี เพื่อให้ AI อ่านรูปถ่ายสินค้าครับ');
-      return;
-    }
-
-    const identified = await identifyProductFromImage(processed, apiKey);
     if (!identified.productName && !identified.barcode) {
       throw new Error('มองไม่เห็นชื่อสินค้าในรูป กรุณาเลือกรูปที่เห็นฉลากสินค้าชัดเจนครับ');
     }
@@ -389,17 +358,13 @@ async function runPhotoLookup(file) {
 
     let searchResult;
     try {
-      searchResult = await searchPricesAcrossAllStores(
-        {
-          productName: identified.productName,
-          barcode: identified.barcode,
-          unit: identified.unit,
-          labelPrice: identified.labelPrice
-        },
-        apiKey
-      );
+      searchResult = await searchPricesAcrossAllStores({
+        productName: identified.productName,
+        barcode: identified.barcode,
+        unit: identified.unit,
+        labelPrice: identified.labelPrice
+      });
     } catch (searchErr) {
-      // แม้ค้นราคาออนไลน์มีปัญหา ก็ยังแสดงชื่อสินค้าที่อ่านได้จากรูป + ลิงก์ค้นตรงทุกห้างเสมอ!
       const qName = identified.productName || identified.barcode;
       searchResult = {
         productName: qName,
@@ -492,30 +457,11 @@ function bindEvents() {
   });
 
   document.getElementById('btnSpeakResult').addEventListener('click', speakCurrentComparison);
-
-  const openModal = () => {
-    document.getElementById('geminiKeyInput').value = getSavedGeminiKey();
-    document.getElementById('keyModal').classList.add('open');
-  };
-  const closeModal = () => document.getElementById('keyModal').classList.remove('open');
-
-  document.getElementById('btnOpenKeyModal').addEventListener('click', openModal);
-  document.getElementById('btnBannerKey').addEventListener('click', openModal);
-  document.getElementById('btnCloseKeyModal').addEventListener('click', closeModal);
-  document.getElementById('keyModal').addEventListener('click', (e) => {
-    if (e.target.id === 'keyModal') closeModal();
-  });
-
-  document.getElementById('btnSaveKey').addEventListener('click', () => {
-    saveGeminiKey(document.getElementById('geminiKeyInput').value);
-    refreshKeyBanner();
-    closeModal();
-    showToast('บันทึก Gemini API Key เรียบร้อยครับ');
-  });
 }
 
-document.addEventListener('DOMContentLoaded', () => {
-  refreshKeyBanner();
+document.addEventListener('DOMContentLoaded', async () => {
   bindEvents();
   renderResult();
+  const isReady = await checkServerKeyStatus();
+  document.getElementById('serverConfigNotice').style.display = isReady ? 'none' : 'flex';
 });

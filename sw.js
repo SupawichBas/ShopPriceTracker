@@ -1,4 +1,4 @@
-const CACHE_NAME = 'family-shop-price-v1.0.0';
+const CACHE_NAME = 'family-shop-price-v1.1.0';
 const ASSETS = [
   './',
   './index.html',
@@ -27,11 +27,10 @@ self.addEventListener('activate', (event) => {
   );
 });
 
-// Network-first เพื่อให้ได้โค้ดใหม่เสมอ และดึงจาก Cache เฉพาะกรณีอินเทอร์เน็ตขัดข้อง
 self.addEventListener('fetch', (event) => {
   if (event.request.method !== 'GET') return;
   const url = new URL(event.request.url);
-  if (url.origin !== self.location.origin) return;
+  if (url.origin !== self.location.origin || url.pathname.startsWith('/api/')) return;
 
   event.respondWith(
     fetch(event.request)

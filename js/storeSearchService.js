@@ -1,14 +1,7 @@
 /**
- * บริการหลักสำหรับ:
- * 1. อ่านรูปถ่ายสินค้า (Gemini Vision + ตรวจบาร์โค้ดและราคาหน้าฉลากอัตโนมัติ)
- * 2. แปลงเลขบาร์โค้ดเป็นชื่อสินค้า (OpenFoodFacts API ฟรี + Gemini Search)
- * 3. นำสินค้าชิ้นที่สแกนได้ไปค้นหาราคาทุกห้างหลัก (แม็คโคร, โลตัส, บิ๊กซี, ท็อปส์, เซเว่น + Shopee/Lazada)
- *    ผ่าน Gemini Google Search Grounding พร้อมระบบสำรองป้องกัน JSON พัง 100%
+ * บริการหลักแบบเรียกใช้คีย์ที่ฝังไว้ฝั่งหลังบ้าน (/api/gemini บน Vercel หรือไฟล์ .env ในเครื่อง)
+ * ผู้ใช้เปิดหน้าเว็บแล้วกดถ่ายรูป/สแกนบาร์โค้ดใช้งานได้ทันที 100% โดยไม่ต้องกรอกคีย์เอง
  */
-
-const PRIMARY_MODEL = 'gemini-3.8-flash';
-let cachedModernModels = null;
-const API_KEY_STORAGE = 'fsp_gemini_api_key_v2';
 
 export const SUPERMARKETS = [
   {
@@ -69,125 +62,41 @@ export const SUPERMARKETS = [
   }
 ];
 
-export function getSavedGeminiKey() {
-  try {
-    return (
-      localStorage.getItem(API_KEY_STORAGE) ||
-      JSON.parse(localStorage.getItem('fsp_settings_v1') || '{}').geminiApiKey ||
-      ''
-    ).trim();
-  } catch {
-    return '';
-  }
-}
-
-export function saveGeminiKey(key) {
-  const cleaned = (key || '').trim();
-  localStorage.setItem(API_KEY_STORAGE, cleaned);
-  return cleaned;
-}
-
 export function buildStoreSearchUrl(store, queryText) {
   return store.searchUrlTemplate.replace('{query}', encodeURIComponent((queryText || '').trim()));
 }
 
 /**
- * ค้นหารายชื่อโมเดล Gemini รุ่นปัจจุบันทั้งหมดที่บัญชีนี้ใช้งานได้ (เผื่อสลับอัตโนมัติเมื่อรุ่นหลักคนใช้เยอะ 503)
+ * ตรวจสอบว่าหลังบ้าน (Vercel Environment Variable หรือไฟล์ .env) ตั้งค่าคีย์ไว้พร้อมหรือยัง
  */
-async function getModernCandidateModels(apiKey) {
-  if (cachedModernModels && cachedModernModels.length > 0) return cachedModernModels;
+export async function checkServerKeyStatus() {
   try {
-    const res = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(apiKey)}`
-    );
-    if (!res.ok) return [PRIMARY_MODEL];
+    const res = await fetch('./api/gemini', { cache: 'no-store' });
+    if (!res.ok) return false;
     const data = await res.json();
-    const valid = (data.models || [])
-      .filter((m) => (m.supportedGenerationMethods || []).includes('generateContent'))
-      .map((m) => m.name.replace(/^models\//, ''))
-      .filter(
-        (n) =>
-          n.startsWith('gemini-') &&
-          !n.includes('1.0') &&
-          !n.includes('1.5') &&
-          !n.includes('2.0') &&
-          !n.includes('2.5') &&
-          !n.includes('tts') &&
-          !n.includes('image') &&
-          !n.includes('robotics') &&
-          !n.includes('computer-use') &&
-          !n.includes('thinking')
-      );
-
-    // จัดลำดับให้ gemini-3.8-flash มาก่อน ตามด้วย flash-lite และรุ่นอื่น ๆ
-    valid.sort((a, b) => {
-      const score = (name) => {
-        if (name === PRIMARY_MODEL) return 100;
-        if (name.includes('3.8') && name.includes('flash-lite')) return 95;
-        if (name.includes('3.8') && name.includes('flash')) return 90;
-        if (name.includes('flash-lite')) return 85;
-        if (name.includes('flash')) return 80;
-        return 50;
-      };
-      return score(b) - score(a);
-    });
-
-    cachedModernModels = valid.length > 0 ? valid.slice(0, 5) : [PRIMARY_MODEL];
-    return cachedModernModels;
+    return Boolean(data?.configured);
   } catch {
-    return [PRIMARY_MODEL];
+    return false;
   }
-}
-
-async function callGeminiApi(apiKey, bodyPayload) {
-  const sendWithModel = async (modelName) => {
-    const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent?key=${encodeURIComponent(apiKey)}`;
-    return fetch(endpoint, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(bodyPayload)
-    });
-  };
-
-  const candidates = await getModernCandidateModels(apiKey);
-  let lastStatus = 0;
-  let lastErrText = '';
-
-  // ลองวนตามลำดับโมเดล หากเจอ 503 (คนใช้งานหนาแน่น) หรือ 429 หรือ 404 ให้สลับไปรุ่นสำรองทันที
-  for (let round = 0; round < 2; round++) {
-    for (const modelName of candidates) {
-      const response = await sendWithModel(modelName);
-      if (response.ok) {
-        return response.json();
-      }
-
-      lastStatus = response.status;
-      lastErrText = await response.text();
-
-      if (lastStatus === 400 && lastErrText.includes('API_KEY_INVALID')) {
-        throw new Error('Gemini API Key ไม่ถูกต้อง กรุณากดปุ่ม 🔑 AI Key เพื่อตรวจสอบคีย์อีกครั้งครับ');
-      }
-
-      // ถ้าเป็น 400 (เช่น โมเดลบางตัวไม่รองรับ google_search tool) ให้โยนออกเพื่อให้ caller ลองแบบไม่ใช้ tool
-      if (lastStatus === 400) {
-        throw new Error(`Gemini (${modelName}) 400: ${lastErrText.slice(0, 180)}`);
-      }
-
-      // ถ้าเป็น 503 หรือ 429 หรือ 404 ให้พักสั้น ๆ แล้วลองโมเดลสำรองตัวถัดไปอัตโนมัติ
-      await new Promise((r) => setTimeout(r, 900));
-    }
-  }
-
-  throw new Error(
-    lastStatus === 503
-      ? 'ขณะนี้เซิร์ฟเวอร์ AI ของ Google มีผู้ใช้งานหนาแน่นชั่วคราว (503) กรุณากดลองใหม่อีกครั้งในอีกสักครู่ครับ'
-      : `Gemini ตอบกลับ ${lastStatus}: ${lastErrText.slice(0, 180)}`
-  );
 }
 
 /**
- * ย่อขนาดรูปสินค้า (รองรับ .webp, .jpg, .png ฯลฯ) และตรวจบาร์โค้ดในภาพถ้ามี
+ * เรียกใช้ Gemini ผ่าน Proxy หลังบ้าน (/api/gemini) โดยไม่มีคีย์ติดอยู่ในฝั่งเบราว์เซอร์
  */
+async function callGeminiBackend(bodyPayload) {
+  const response = await fetch('./api/gemini', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ bodyPayload })
+  });
+
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    throw new Error(data.error || `เรียกใช้ AI หลังบ้านไม่สำเร็จ (${response.status})`);
+  }
+  return data;
+}
+
 export async function processProductImage(file, maxDimension = 1280, quality = 0.84) {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
@@ -292,10 +201,7 @@ export async function lookupOpenFoodFacts(barcode) {
   }
 }
 
-/**
- * ขั้นที่ 1 (กรณีถ่ายรูป): ให้ Gemini Vision อ่านชื่อสินค้า ยี่ห้อ ขนาด และราคาบนฉลาก (ถ้ามี)
- */
-export async function identifyProductFromImage(processedImg, apiKey) {
+export async function identifyProductFromImage(processedImg) {
   const prompt = `ดูรูปสินค้านี้แล้วอ่านฉลากภาษาไทย/อังกฤษอย่างละเอียด ตอบกลับเป็น JSON เท่านั้น:
 {
   "product_name": "ชื่อสินค้า ยี่ห้อ สูตร และขนาดบรรจุ (เช่น สบู่เร่งผิวขาว Brand Jane หรือ น้ำปลาแท้ ทิพรส 700 มล.)",
@@ -304,7 +210,7 @@ export async function identifyProductFromImage(processedImg, apiKey) {
   "label_price": "ตัวเลขราคาที่พิมพ์อยู่บนฉลากสินค้าถ้าเห็นชัดเจน เช่น 20 หรือค่าว่างถ้าไม่มี"
 }`;
 
-  const data = await callGeminiApi(apiKey, {
+  const data = await callGeminiBackend({
     contents: [
       {
         parts: [
@@ -343,45 +249,16 @@ export async function identifyProductFromImage(processedImg, apiKey) {
   };
 }
 
-/**
- * ขั้นที่ 2: นำชื่อสินค้าหรือบาร์โค้ดไปค้นหาราคาทุกห้างหลักพร้อมกัน
- */
-export async function searchPricesAcrossAllStores(
-  { productName, barcode, unit = 'ชิ้น', labelPrice = null },
-  apiKey
-) {
+export async function searchPricesAcrossAllStores({
+  productName,
+  barcode,
+  unit = 'ชิ้น',
+  labelPrice = null
+}) {
   const checkedAt = new Date().toLocaleTimeString('th-TH', {
     hour: '2-digit',
     minute: '2-digit'
   });
-
-  const fallbackRows = (queryLabel, reasonText) =>
-    SUPERMARKETS.map((st) => ({
-      storeCode: st.code,
-      storeName: st.name,
-      shortName: st.shortName,
-      found: false,
-      pricePerUnit: null,
-      packDetail: reasonText,
-      sourceBadge: '[ลิงก์ค้นตรงหน้าเว็บ]',
-      sourceDetail: st.sourceTitle,
-      sourceUrl: buildStoreSearchUrl(st, queryLabel),
-      directSearchUrl: buildStoreSearchUrl(st, queryLabel)
-    }));
-
-  if (!apiKey) {
-    const queryLabel = productName || barcode;
-    return {
-      productName: queryLabel,
-      barcode: barcode || '',
-      unit,
-      labelPrice,
-      checkedAt,
-      usedLiveAi: false,
-      groundingSources: [],
-      rows: fallbackRows(queryLabel, 'ใส่ Gemini API Key เพื่อดึงราคาอัตโนมัติ หรือกดเปิดดูเว็บห้าง')
-    };
-  }
 
   const searchTarget =
     productName && barcode
@@ -402,7 +279,7 @@ export async function searchPricesAcrossAllStores(
 
 ข้อกำหนดสำคัญ:
 - หากห้างใดมีขายแบบแพ็ค/ลัง ให้คำนวณหารเป็นราคาเฉลี่ยต่อ 1 ${unit} ใส่ใน price_per_unit และอธิบายแพ็คใน pack_detail
-- หากห้างใดไม่มีวางจำหน่ายหรือไม่พบข้อมูลราคาจริงบนเว็บ ให้ใส่ "found": false และ "price_per_unit": null (เช่น สินค้าแบรนด์ออนไลน์ที่ไม่มีในห้าง ให้ใส่ found: false ในห้างนั้น ห้ามเดาราคาเองเด็ดขาด!)
+- หากห้างใดไม่มีวางจำหน่ายหรือไม่พบข้อมูลราคาจริงบนเว็บ ให้ใส่ "found": false และ "price_per_unit": null ห้ามเดาราคาเองเด็ดขาด!
 - ตอบกลับเป็น JSON เท่านั้น ตามรูปแบบนี้:
 \`\`\`json
 {
@@ -423,13 +300,13 @@ export async function searchPricesAcrossAllStores(
 
   let data;
   try {
-    data = await callGeminiApi(apiKey, {
+    data = await callGeminiBackend({
       contents: [{ parts: [{ text: prompt }] }],
       tools: [{ google_search: {} }],
       generationConfig: { temperature: 0.1 }
     });
   } catch {
-    data = await callGeminiApi(apiKey, {
+    data = await callGeminiBackend({
       contents: [{ parts: [{ text: prompt }] }],
       generationConfig: {
         temperature: 0.1,
@@ -442,9 +319,8 @@ export async function searchPricesAcrossAllStores(
   const rawText = candidate?.content?.parts?.map((p) => p.text || '').join('\n') || '';
   let parsed = tryParseJsonBlock(rawText);
 
-  // หาก Google Search Grounding ตอบเป็นข้อความบรรยายแทน JSON ให้สกัดเป็น JSON อีกรอบอัตโนมัติ (ป้องกัน JSON error 100%)
   if (!parsed && rawText) {
-    const cleanData = await callGeminiApi(apiKey, {
+    const cleanData = await callGeminiBackend({
       contents: [
         {
           parts: [

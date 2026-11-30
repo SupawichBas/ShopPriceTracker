@@ -1,6 +1,7 @@
 # ไฟล์ความลับและคีย์เชื่อมต่อ (ห้ามเอาขึ้น Git เด็ดขาด)
 .env
 .env.*
+!.env.example
 *.local
 runtimeConfig.json
 
