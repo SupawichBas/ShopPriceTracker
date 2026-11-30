@@ -1,13 +1,16 @@
 /**
  * บริการหลักแบบเรียกใช้คีย์ที่ฝังไว้ฝั่งหลังบ้าน (/api/gemini บน Vercel หรือไฟล์ .env ในเครื่อง)
- * ผู้ใช้เปิดหน้าเว็บแล้วกดถ่ายรูป/สแกนบาร์โค้ดใช้งานได้ทันที 100% โดยไม่ต้องกรอกคีย์เอง
+ * รองรับการเลือกร้านค้าที่จะเปรียบเทียบก่อนค้นหา และจดจำตัวเลือกร้านไว้ในเครื่องอัตโนมัติ
  */
+
+const SELECTED_STORES_STORAGE_KEY = 'fsp_selected_stores_v1';
 
 export const SUPERMARKETS = [
   {
     code: 'makro',
     name: 'แม็คโคร (Makro)',
     shortName: 'แม็คโคร',
+    isPhysicalChain: true,
     domainHint: 'makro.pro',
     sourceTitle: 'เว็บ Makro PRO',
     searchUrlTemplate: 'https://www.makro.pro/th/c/search?q={query}'
@@ -16,6 +19,7 @@ export const SUPERMARKETS = [
     code: 'lotuss',
     name: "โลตัส (Lotus's)",
     shortName: 'โลตัส',
+    isPhysicalChain: true,
     domainHint: 'lotuss.com',
     sourceTitle: "เว็บ Lotus's Online",
     searchUrlTemplate: 'https://www.lotuss.com/th/search/{query}'
@@ -24,6 +28,7 @@ export const SUPERMARKETS = [
     code: 'bigc',
     name: 'บิ๊กซี (Big C)',
     shortName: 'บิ๊กซี',
+    isPhysicalChain: true,
     domainHint: 'bigc.co.th',
     sourceTitle: 'เว็บ Big C Online',
     searchUrlTemplate: 'https://www.bigc.co.th/search?q={query}'
@@ -32,6 +37,7 @@ export const SUPERMARKETS = [
     code: 'tops',
     name: 'ท็อปส์ (Tops)',
     shortName: 'ท็อปส์',
+    isPhysicalChain: true,
     domainHint: 'tops.co.th',
     sourceTitle: 'เว็บ Tops Online',
     searchUrlTemplate: 'https://www.tops.co.th/th/search/{query}'
@@ -40,6 +46,7 @@ export const SUPERMARKETS = [
     code: 'seven',
     name: 'เซเว่น (7-Eleven)',
     shortName: 'เซเว่น',
+    isPhysicalChain: true,
     domainHint: '7eleven.co.th',
     sourceTitle: 'เว็บ ALL ONLINE / 7-Eleven',
     searchUrlTemplate: 'https://www.allonline.7eleven.co.th/search/?q={query}'
@@ -48,6 +55,7 @@ export const SUPERMARKETS = [
     code: 'shopee',
     name: 'Shopee Thailand',
     shortName: 'Shopee',
+    isPhysicalChain: false,
     domainHint: 'shopee.co.th',
     sourceTitle: 'เว็บ Shopee',
     searchUrlTemplate: 'https://shopee.co.th/search?keyword={query}'
@@ -56,19 +64,43 @@ export const SUPERMARKETS = [
     code: 'lazada',
     name: 'Lazada Thailand',
     shortName: 'Lazada',
+    isPhysicalChain: false,
     domainHint: 'lazada.co.th',
     sourceTitle: 'เว็บ Lazada',
     searchUrlTemplate: 'https://www.lazada.co.th/catalog/?q={query}'
   }
 ];
 
+export function loadSelectedStoreCodes() {
+  const allCodes = SUPERMARKETS.map((s) => s.code);
+  try {
+    const raw = localStorage.getItem(SELECTED_STORES_STORAGE_KEY);
+    if (!raw) return allCodes;
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return allCodes;
+    const valid = parsed.filter((c) => allCodes.includes(c));
+    return valid.length > 0 ? valid : allCodes;
+  } catch {
+    return allCodes;
+  }
+}
+
+export function saveSelectedStoreCodes(codes) {
+  const allCodes = SUPERMARKETS.map((s) => s.code);
+  const valid = (codes || []).filter((c) => allCodes.includes(c));
+  const finalCodes = valid.length > 0 ? valid : allCodes;
+  try {
+    localStorage.setItem(SELECTED_STORES_STORAGE_KEY, JSON.stringify(finalCodes));
+  } catch {
+    // ignore storage quota errors
+  }
+  return finalCodes;
+}
+
 export function buildStoreSearchUrl(store, queryText) {
   return store.searchUrlTemplate.replace('{query}', encodeURIComponent((queryText || '').trim()));
 }
 
-/**
- * ตรวจสอบว่าหลังบ้าน (Vercel Environment Variable หรือไฟล์ .env) ตั้งค่าคีย์ไว้พร้อมหรือยัง
- */
 export async function checkServerKeyStatus() {
   try {
     const res = await fetch('./api/gemini', { cache: 'no-store' });
@@ -80,9 +112,6 @@ export async function checkServerKeyStatus() {
   }
 }
 
-/**
- * เรียกใช้ Gemini ผ่าน Proxy หลังบ้าน (/api/gemini) พร้อมลองซ้ำอัตโนมัติ 1 ครั้งหากเน็ตสะดุดหรือ 503/504
- */
 async function callGeminiBackend(bodyPayload) {
   for (let attempt = 0; attempt < 2; attempt++) {
     const response = await fetch('./api/gemini', {
@@ -257,16 +286,26 @@ export async function identifyProductFromImage(processedImg) {
   };
 }
 
+/**
+ * ค้นหาราคาเฉพาะร้านค้าที่ผู้ใช้ติ๊กเลือกไว้เท่านั้น (ทั้งเร็วขึ้นและตรงความต้องการ)
+ */
 export async function searchPricesAcrossAllStores({
   productName,
   barcode,
   unit = 'ชิ้น',
-  labelPrice = null
+  labelPrice = null,
+  selectedStoreCodes = null
 }) {
   const checkedAt = new Date().toLocaleTimeString('th-TH', {
     hour: '2-digit',
     minute: '2-digit'
   });
+
+  const chosenSet = new Set(
+    selectedStoreCodes && selectedStoreCodes.length > 0 ? selectedStoreCodes : loadSelectedStoreCodes()
+  );
+  const targetStores = SUPERMARKETS.filter((s) => chosenSet.has(s.code));
+  const activeStores = targetStores.length > 0 ? targetStores : SUPERMARKETS;
 
   const searchTarget =
     productName && barcode
@@ -275,19 +314,19 @@ export async function searchPricesAcrossAllStores({
         ? `สินค้ารหัสบาร์โค้ด "${barcode}"`
         : `"${productName}"`;
 
+  const storeBulletLines = activeStores
+    .map((st, idx) => `${idx + 1}. ${st.code} = ${st.name} (${st.domainHint})`)
+    .join('\n');
+
+  const allowedCodesUnion = activeStores.map((st) => st.code).join('|');
+
   const prompt = `ช่วยค้นหาข้อมูลราคาขายปัจจุบันในประเทศไทยของ ${searchTarget}
-จากทั้ง 7 แหล่งหลักต่อไปนี้:
-1. makro = แม็คโคร (makro.pro)
-2. lotuss = โลตัส (lotuss.com)
-3. bigc = บิ๊กซี (bigc.co.th)
-4. tops = ท็อปส์ (tops.co.th)
-5. seven = เซเว่นอีเลฟเว่น / ALL ONLINE (allonline.7eleven.co.th)
-6. shopee = Shopee Thailand (shopee.co.th)
-7. lazada = Lazada Thailand (lazada.co.th)
+เฉพาะจากร้านค้าที่เลือกไว้ต่อไปนี้เท่านั้น:
+${storeBulletLines}
 
 ข้อกำหนดสำคัญ:
-- หากห้างใดมีขายแบบแพ็ค/ลัง ให้คำนวณหารเป็นราคาเฉลี่ยต่อ 1 ${unit} ใส่ใน price_per_unit และอธิบายแพ็คใน pack_detail
-- หากห้างใดไม่มีวางจำหน่ายหรือไม่พบข้อมูลราคาจริงบนเว็บ ให้ใส่ "found": false และ "price_per_unit": null ห้ามเดาราคาเองเด็ดขาด!
+- หากร้านใดขายแบบแพ็ค/ลัง ให้หารเป็นราคาเฉลี่ยต่อ 1 ${unit} ใส่ใน price_per_unit และอธิบายแพ็คใน pack_detail
+- หากร้านใดไม่มีวางจำหน่ายหรือไม่พบข้อมูลราคาจริงบนเว็บ ให้ใส่ "found": false และ "price_per_unit": null ห้ามเดาราคาเองเด็ดขาด!
 - ตอบกลับเป็น JSON เท่านั้น ตามรูปแบบนี้:
 \`\`\`json
 {
@@ -295,11 +334,11 @@ export async function searchPricesAcrossAllStores({
   "unit": "${unit}",
   "stores": [
     {
-      "store_code": "makro",
+      "store_code": "${activeStores[0].code}",
       "found": true,
       "price_per_unit": 28.5,
-      "pack_detail": "แพ็ค 12 ขวด 342 บ.",
-      "source_note": "เว็บ Makro PRO",
+      "pack_detail": "รายละเอียดขนาดแพ็ค",
+      "source_note": "${activeStores[0].sourceTitle}",
       "source_url": "https://..."
     }
   ]
@@ -333,7 +372,7 @@ export async function searchPricesAcrossAllStores({
         {
           parts: [
             {
-              text: `แปลงข้อมูลผลการค้นหาราคาต่อไปนี้ให้อยู่ในรูป JSON ตามโครงสร้าง {"resolved_product_name":"...","unit":"${unit}","stores":[{"store_code":"makro|lotuss|bigc|tops|seven|shopee|lazada","found":true,"price_per_unit":0,"pack_detail":"...","source_note":"...","source_url":""}]} โดยร้านที่ไม่พบราคาให้ใส่ found: false และ price_per_unit: null เท่านั้น:\n\n${rawText}`
+              text: `แปลงข้อมูลผลการค้นหาราคาต่อไปนี้ให้อยู่ในรูป JSON ตามโครงสร้าง {"resolved_product_name":"...","unit":"${unit}","stores":[{"store_code":"${allowedCodesUnion}","found":true,"price_per_unit":0,"pack_detail":"...","source_note":"...","source_url":""}]} โดยร้านที่ไม่พบราคาให้ใส่ found: false และ price_per_unit: null เท่านั้น:\n\n${rawText}`
             }
           ]
         }
@@ -365,7 +404,7 @@ export async function searchPricesAcrossAllStores({
   const finalUnit = (parsed.unit || unit || 'ชิ้น').trim();
   const aiStoreMap = new Map((parsed.stores || []).map((s) => [s.store_code, s]));
 
-  const rows = SUPERMARKETS.map((st) => {
+  const rows = activeStores.map((st) => {
     const aiRow = aiStoreMap.get(st.code);
     const directUrl = buildStoreSearchUrl(st, finalProductName);
 

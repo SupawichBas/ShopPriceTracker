@@ -28,8 +28,20 @@
         <span>⚠️ ผู้ดูแลระบบ: กรุณาตั้งค่า <strong>GEMINI_API_KEY</strong> ใน Vercel Environment Variables (หรือไฟล์ <code>.env</code> ในเครื่อง)</span>
       </div>
 
-      <!-- ส่วนที่ 1: เข้ามาถึงกด "ถ่ายรูปสินค้า" หรือ "สแกนบาร์โค้ด" ได้เลย -->
+      <!-- ส่วนที่ 1: เลือกร้านที่จะเทียบ + กดถ่ายรูป / สแกนบาร์โค้ด -->
       <section class="capture-card">
+        <div class="store-selector-box">
+          <div class="store-selector-header">
+            <span class="store-selector-title">🏪 เลือกร้านที่จะเทียบราคา</span>
+            <div class="store-preset-btns">
+              <button id="btnSelectChainsOnly" type="button" class="preset-link-btn">เฉพาะห้าง</button>
+              <span>·</span>
+              <button id="btnSelectAllStores" type="button" class="preset-link-btn">เลือกทั้งหมด</button>
+            </div>
+          </div>
+          <div id="storeSelectorChips" class="store-chips-wrap"></div>
+        </div>
+
         <div class="big-actions">
           <label class="big-btn photo">
             <span class="big-btn-icon">📸</span>
@@ -72,7 +84,7 @@
             placeholder="หรือพิมพ์บาร์โค้ด / ชื่อสินค้า..."
             autocomplete="off"
           />
-          <button type="submit" class="btn-go">ค้นทุกห้าง</button>
+          <button type="submit" class="btn-go">ค้นราคา</button>
         </form>
       </section>
 

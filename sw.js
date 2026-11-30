@@ -1,4 +1,4 @@
-const CACHE_NAME = 'family-shop-price-v1.2.1';
+const CACHE_NAME = 'family-shop-price-v1.3.0';
 const ASSETS = [
   './',
   './index.html',

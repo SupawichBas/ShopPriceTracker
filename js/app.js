@@ -1,9 +1,11 @@
 /**
- * หน้าควบคุมหลัก (ฝังคีย์ไว้หลังบ้านแล้ว เปิดปุ๊บสแกนและถ่ายรูปเทียบราคาได้เลย 100%)
+ * หน้าควบคุมหลัก (เลือกร้านที่จะเทียบราคาก่อนสแกน/ถ่ายรูป/ค้นหาได้อิสระ)
  */
 
 import {
   SUPERMARKETS,
+  loadSelectedStoreCodes,
+  saveSelectedStoreCodes,
   buildStoreSearchUrl,
   checkServerKeyStatus,
   processProductImage,
@@ -15,6 +17,7 @@ import {
 import { BarcodeScannerController } from './scanner.js';
 
 const state = {
+  selectedStoreCodes: loadSelectedStoreCodes(),
   currentResult: null,
   lastError: '',
   ourSellPrice: '',
@@ -43,7 +46,33 @@ function showToast(msg) {
   el.textContent = msg;
   el.classList.add('show');
   clearTimeout(showToast._t);
-  showToast._t = setTimeout(() => el.classList.remove('show'), 3200);
+  showToast._t = setTimeout(() => el.classList.remove('show'), 3000);
+}
+
+function getSelectedStoreNamesText() {
+  const set = new Set(state.selectedStoreCodes);
+  return SUPERMARKETS.filter((s) => set.has(s.code))
+    .map((s) => s.shortName)
+    .join(', ');
+}
+
+function renderStoreSelectorChips() {
+  const container = document.getElementById('storeSelectorChips');
+  const selectedSet = new Set(state.selectedStoreCodes);
+  container.innerHTML = SUPERMARKETS.map((st) => {
+    const isSelected = selectedSet.has(st.code);
+    return `
+      <button
+        type="button"
+        class="store-toggle-chip ${isSelected ? 'selected' : ''}"
+        data-store-code="${escapeHtml(st.code)}"
+        aria-pressed="${isSelected}"
+      >
+        <span>${isSelected ? '✓' : '+'}</span>
+        <span>${escapeHtml(st.shortName)}</span>
+      </button>
+    `;
+  }).join('');
 }
 
 function setLoading(isLoading, title = '', sub = '') {
@@ -91,7 +120,7 @@ function renderResult() {
         <div style="font-size:2rem;margin-bottom:6px;">📷</div>
         <strong style="color:var(--text);">พร้อมสแกนสินค้า</strong>
         <div style="font-size:0.82rem;margin-top:4px;">
-          กดปุ่ม <strong>ถ่ายรูปสินค้า</strong> หรือ <strong>สแกนบาร์โค้ด</strong> ด้านบน เพื่อค้นหาราคาเทียบทุกห้างได้ทันทีครับ
+          ติ๊กเลือกร้านด้านบน แล้วกด <strong>ถ่ายรูป</strong> / <strong>เลือกรูป</strong> หรือ <strong>สแกนบาร์โค้ด</strong> เพื่อเทียบราคาได้ทันทีครับ
         </div>
       </div>
     `;
@@ -125,7 +154,7 @@ function renderResult() {
       : '';
     winnerHtml = `
       <div class="key-notice" style="margin:10px 0;">
-        <span>ไม่พบสินค้าชิ้นนี้วางขายบนหน้าเว็บห้างหลัก${labelNote} สามารถกดปุ่มด้านขวาเพื่อเปิดค้นในแต่ละห้าง/แอปโดยตรงได้ครับ</span>
+        <span>ไม่พบสินค้าชิ้นนี้วางขายบนหน้าเว็บของร้านที่เลือกไว้${labelNote} สามารถกดปุ่มด้านขวาเพื่อเปิดค้นในแต่ละเว็บโดยตรงได้ครับ</span>
       </div>
     `;
   }
@@ -198,7 +227,7 @@ function renderResult() {
         <div style="flex:1;min-width:0;">
           <h2 class="detected-title">${escapeHtml(res.productName)}</h2>
           <div class="detected-meta">
-            ${res.barcode ? `บาร์โค้ด: ${escapeHtml(res.barcode)} · ` : ''}${escapeHtml(res.identifiedBy || 'ค้นหาทุกห้าง')}
+            ${res.barcode ? `บาร์โค้ด: ${escapeHtml(res.barcode)} · ` : ''}${escapeHtml(res.identifiedBy || 'ค้นหาตามร้านที่เลือก')}
           </div>
         </div>
       </div>
@@ -216,7 +245,7 @@ function renderResult() {
       <table class="store-table">
         <thead>
           <tr>
-            <th>ห้าง / ช่องทาง</th>
+            <th>ร้านที่เลือก (${res.rows.length})</th>
             <th>ราคาต่อ${escapeHtml(res.unit)}</th>
             <th>แหล่งที่มา & ลิงก์จริง</th>
           </tr>
@@ -256,14 +285,14 @@ function speakCurrentComparison() {
   const found = res.rows.filter((r) => r.found && r.pricePerUnit !== null);
   let speechText = '';
   if (!found.length) {
-    speechText = `สินค้า ${res.productName} ไม่พบราคาขายบนหน้าเว็บห้างหลักครับ${res.labelPrice ? ` แต่บนฉลากระบุราคา ${formatMoney(res.labelPrice)} บาทครับ` : ''}`;
+    speechText = `สินค้า ${res.productName} ไม่พบราคาขายบนหน้าเว็บของร้านที่เลือกไว้ครับ${res.labelPrice ? ` แต่บนฉลากระบุราคา ${formatMoney(res.labelPrice)} บาทครับ` : ''}`;
   } else {
     const best = found[0];
     const others = found
       .slice(1, 4)
       .map((r) => `${r.shortName} ${formatMoney(r.pricePerUnit)} บาท`)
       .join(', ');
-    speechText = `ผลเทียบราคา ${res.productName} ถูกที่สุดคือ ${best.shortName} ราคา ${formatMoney(best.pricePerUnit)} บาทต่อ${res.unit} อ้างอิงจาก${best.sourceDetail}ครับ${others ? ` รองลงมาคือ ${others} ครับ` : ''}`;
+    speechText = `ผลเทียบราคา ${res.productName} จากร้านที่เลือก ถูกที่สุดคือ ${best.shortName} ราคา ${formatMoney(best.pricePerUnit)} บาทต่อ${res.unit} อ้างอิงจาก${best.sourceDetail}ครับ${others ? ` รองลงมาคือ ${others} ครับ` : ''}`;
   }
 
   window.speechSynthesis.cancel();
@@ -278,7 +307,7 @@ function speakCurrentComparison() {
   showToast('กำลังอ่านสรุปราคาเปรียบเทียบ...');
 }
 
-async function runBarcodeOrTextLookup(rawInput, sourceLabel = 'ค้นหาด้วยข้อความ/บาร์โค้ด') {
+async function runBarcodeOrTextLookup(rawInput, sourceLabel = 'ค้นหาตามร้านที่เลือก') {
   const cleaned = (rawInput || '').trim();
   if (!cleaned) return;
 
@@ -289,7 +318,7 @@ async function runBarcodeOrTextLookup(rawInput, sourceLabel = 'ค้นหา�
   setLoading(
     true,
     isBarcode ? `กำลังเช็กบาร์โค้ด ${cleaned}...` : `กำลังค้นราคา "${cleaned}"...`,
-    'กำลังเทียบราคาจาก แม็คโคร, โลตัส, บิ๊กซี, ท็อปส์, เซเว่น, Shopee และ Lazada'
+    `กำลังเทียบราคาจาก: ${getSelectedStoreNamesText()}`
   );
 
   try {
@@ -311,7 +340,8 @@ async function runBarcodeOrTextLookup(rawInput, sourceLabel = 'ค้นหา�
     const searchResult = await searchPricesAcrossAllStores({
       productName: productName || cleaned,
       barcode: isBarcode ? cleaned : '',
-      unit
+      unit,
+      selectedStoreCodes: state.selectedStoreCodes
     });
 
     const finalObj = {
@@ -353,7 +383,7 @@ async function runPhotoLookup(file) {
     setLoading(
       true,
       `พบ "${identified.productName}"`,
-      'กำลังค้นหาราคาเปรียบเทียบจากทุกห้างและร้านค้าออนไลน์...'
+      `กำลังค้นหาราคาจาก: ${getSelectedStoreNamesText()}...`
     );
 
     let searchResult;
@@ -362,10 +392,13 @@ async function runPhotoLookup(file) {
         productName: identified.productName,
         barcode: identified.barcode,
         unit: identified.unit,
-        labelPrice: identified.labelPrice
+        labelPrice: identified.labelPrice,
+        selectedStoreCodes: state.selectedStoreCodes
       });
     } catch (searchErr) {
       const qName = identified.productName || identified.barcode;
+      const chosenSet = new Set(state.selectedStoreCodes);
+      const activeStores = SUPERMARKETS.filter((s) => chosenSet.has(s.code));
       searchResult = {
         productName: qName,
         barcode: identified.barcode,
@@ -374,7 +407,7 @@ async function runPhotoLookup(file) {
         checkedAt: 'เมื่อสักครู่',
         usedLiveAi: false,
         groundingSources: [],
-        rows: SUPERMARKETS.map((st) => ({
+        rows: activeStores.map((st) => ({
           storeCode: st.code,
           storeName: st.name,
           shortName: st.shortName,
@@ -408,6 +441,41 @@ async function runPhotoLookup(file) {
 }
 
 function bindEvents() {
+  // เลือก/ยกเลิกร้านค้าที่จะเทียบราคา
+  document.getElementById('storeSelectorChips').addEventListener('click', (e) => {
+    const chip = e.target.closest('.store-toggle-chip');
+    if (!chip) return;
+    const code = chip.dataset.storeCode;
+    const currentSet = new Set(state.selectedStoreCodes);
+
+    if (currentSet.has(code)) {
+      if (currentSet.size <= 1) {
+        showToast('กรุณาเลือกร้านที่จะเทียบอย่างน้อย 1 ร้านครับ');
+        return;
+      }
+      currentSet.delete(code);
+    } else {
+      currentSet.add(code);
+    }
+
+    state.selectedStoreCodes = saveSelectedStoreCodes([...currentSet]);
+    renderStoreSelectorChips();
+  });
+
+  document.getElementById('btnSelectChainsOnly').addEventListener('click', () => {
+    const chainCodes = SUPERMARKETS.filter((s) => s.isPhysicalChain).map((s) => s.code);
+    state.selectedStoreCodes = saveSelectedStoreCodes(chainCodes);
+    renderStoreSelectorChips();
+    showToast('เลือกเฉพาะ 5 ห้างหลักเรียบร้อยครับ');
+  });
+
+  document.getElementById('btnSelectAllStores').addEventListener('click', () => {
+    const allCodes = SUPERMARKETS.map((s) => s.code);
+    state.selectedStoreCodes = saveSelectedStoreCodes(allCodes);
+    renderStoreSelectorChips();
+    showToast('เลือกร้านค้าครบทั้ง 7 ช่องทางแล้วครับ');
+  });
+
   const handleImageSelect = async (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -463,6 +531,7 @@ function bindEvents() {
 }
 
 document.addEventListener('DOMContentLoaded', async () => {
+  renderStoreSelectorChips();
   bindEvents();
   renderResult();
   const isReady = await checkServerKeyStatus();
