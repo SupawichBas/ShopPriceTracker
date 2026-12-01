@@ -26,19 +26,19 @@ function checkRateAndDailyLimit(ip) {
   const now = Date.now();
   const dayKey = new Date(now + 7 * 3600 * 1000).toISOString().slice(0, 10); // เวลาไทย UTC+7
 
-  // ตรวจเพดานรายนาที (กันกดรัว)
+  // ตรวจโควตารายนาที (กันกดรัว)
   const recentTimestamps = (ipMinuteMap.get(ip) || []).filter((t) => now - t < 60000);
   if (recentTimestamps.length >= MAX_CALLS_PER_MINUTE) {
-    return 'กดค้นหาถี่เกินไป ระบบล็อกป้องกันโควตาไว้ชั่วคราว กรุณารอสัก 30 วินาทีครับ (โหมดฟรี 0 บาท)';
+    return 'ใช้โควตาค้นหาต่อนาทีครบชั่วคราว กรุณารอสัก 30 วินาทีแล้วลองใหม่ครับ';
   }
   recentTimestamps.push(now);
   ipMinuteMap.set(ip, recentTimestamps);
 
-  // ตรวจเพดานรายวัน (กันเกิน Free Tier)
+  // ตรวจโควตารายวัน
   const dailyRec = ipDailyMap.get(ip);
   const currentCount = dailyRec && dailyRec.day === dayKey ? dailyRec.count : 0;
   if (currentCount >= MAX_CALLS_PER_DAY) {
-    return 'ครบโควตาป้องกันค่าใช้จ่ายประจำวันนี้แล้ว (ระบบตัดอัตโนมัติเพื่อไม่ให้เสียเงินครับ)';
+    return 'ใช้โควตาค้นหาประจำวันนี้ครบแล้ว กรุณาลองใหม่อีกครั้งในวันพรุ่งนี้ครับ';
   }
   ipDailyMap.set(ip, { day: dayKey, count: currentCount + 1 });
   return null;
@@ -224,7 +224,7 @@ export default async function handler(req, res) {
     return res.status(lastStatus).json({
       error:
         lastStatus === 429
-          ? 'โควตาใช้งานฟรีของ Google ช่วงนาทีนี้เต็มชั่วคราว กรุณารอประมาณ 1 นาทีแล้วลองใหม่ครับ (ไม่เสียค่าใช้จ่าย)'
+          ? 'โควตาค้นหาช่วงนาทีนี้เต็มชั่วคราว กรุณารอประมาณ 1 นาทีแล้วลองใหม่ครับ'
           : lastStatus === 503 || lastStatus === 504
             ? 'เซิร์ฟเวอร์ AI ใช้เวลาตอบนานเกินไปชั่วคราว กรุณากดลองใหม่อีกครั้งครับ'
             : `Gemini ตอบกลับ ${lastStatus}: ${lastErrText.slice(0, 180)}`

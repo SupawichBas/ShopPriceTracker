@@ -104,7 +104,7 @@ function assertDailyQuotaAvailable() {
   const info = getDailyQuotaUsage();
   if (info.used >= info.limit) {
     throw new Error(
-      `วันนี้ใช้ครบเพดานโหมดฟรี (${info.limit}/${info.limit} ครั้ง) แล้ว ระบบตัดอัตโนมัติเพื่อป้องกันไม่ให้เสียค่าใช้จ่ายครับ (ยังกดลิงก์เปิดเว็บห้างดูได้ฟรีตามปกติ)`
+      `ใช้โควตาค้นหาประจำวันนี้ครบแล้ว (${info.limit}/${info.limit} ครั้ง) ยังสามารถกดลิงก์เปิดดูหน้าเว็บห้างได้ตามปกติครับ`
     );
   }
 }
@@ -124,7 +124,7 @@ function recordOneDailyScan() {
 export function checkCooldownGuard() {
   const now = Date.now();
   if (now - lastActionTimestamp < COOLDOWN_MS) {
-    throw new Error('กรุณารอสักครู่ก่อนกดซ้ำ เพื่อประหยัดโควตาใช้งานฟรีครับ');
+    throw new Error('กรุณารอสักครู่ก่อนกดค้นหาซ้ำครับ');
   }
   lastActionTimestamp = now;
 }
@@ -328,13 +328,7 @@ export async function lookupOpenFoodFacts(barcode) {
 }
 
 export async function identifyProductFromImage(processedImg) {
-  // ตรวจเพดานรายวันก่อนส่งรูปให้ AI
-  const quota = getDailyQuotaUsage();
-  if (quota.used >= quota.limit) {
-    throw new Error(
-      `วันนี้ใช้ครบเพดานโหมดฟรี (${quota.limit}/${quota.limit} ครั้ง) แล้ว ระบบตัดอัตโนมัติเพื่อไม่ให้เสียเงินครับ`
-    );
-  }
+  assertDailyQuotaAvailable();
 
   const prompt = `ดูรูปสินค้านี้แล้วอ่านฉลากภาษาไทย/อังกฤษอย่างละเอียด ตอบกลับเป็น JSON เท่านั้น:
 {

@@ -62,7 +62,7 @@ function renderQuotaBadge() {
   const q = getDailyQuotaUsage();
   const el = document.getElementById('dailyQuotaBadge');
   if (el) {
-    el.textContent = `วันนี้ใช้ไป ${q.used}/${q.limit} ครั้ง`;
+    el.textContent = `${q.used} / ${q.limit} ครั้ง`;
   }
 }
 
@@ -237,7 +237,7 @@ function renderResult() {
         <div style="flex:1;min-width:0;">
           <h2 class="detected-title">${escapeHtml(res.productName)}</h2>
           <div class="detected-meta">
-            ${res.barcode ? `บาร์โค้ด: ${escapeHtml(res.barcode)} · ` : ''}${escapeHtml(res.identifiedBy || 'ค้นหาตามร้านที่เลือก')}${res.fromCache ? ' · ⚡ ดึงจากความจำวันนี้ (ฟรี 0 โควตา)' : ''}
+            ${res.barcode ? `บาร์โค้ด: ${escapeHtml(res.barcode)} · ` : ''}${escapeHtml(res.identifiedBy || 'ค้นหาตามร้านที่เลือก')}${res.fromCache ? ' · ⚡ ดึงจากความจำวันนี้ (ไม่ใช้โควตา)' : ''}
           </div>
         </div>
       </div>
