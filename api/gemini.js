@@ -10,13 +10,15 @@ export const config = {
   maxDuration: 60
 };
 
-const FALLBACK_MODELS = ['gemini-3.8-flash-lite', 'gemini-3.8-flash', 'gemini-flash-lite-latest'];
+const FALLBACK_FAST_MODELS = ['gemini-3.8-flash-lite', 'gemini-3.5-flash-lite', 'gemini-3.8-flash'];
+const FALLBACK_SEARCH_MODELS = ['gemini-3.8-flash', 'gemini-flash-latest', 'gemini-3.8-flash-lite'];
 const MAX_PAYLOAD_CHARS = 650000;
 const MAX_CALLS_PER_MINUTE = 12;
 const MAX_CALLS_PER_DAY = 160; // รองรับถ่ายรูปสแกนได้ประมาณ 80 ชิ้น/วัน ต่ำกว่าเพดานฟรีของ Google อย่างปลอดภัย
 
-let cachedModernModels = null;
-let lastWorkingModel = null;
+let cachedAllFlashModels = null;
+let lastWorkingFastModel = null;
+let lastWorkingSearchModel = null;
 
 // ตัวนับจำกัดโควตาในหน่วยความจำของ Serverless Instance เพื่อกันการยิงรัวหรือบอท
 const ipMinuteMap = new Map();
@@ -57,60 +59,79 @@ async function fetchWithTimeout(url, options = {}, timeoutMs = 9000) {
   }
 }
 
-async function getModernCandidateModels(apiKey) {
-  if (cachedModernModels && cachedModernModels.length > 0) {
-    if (lastWorkingModel && cachedModernModels.includes(lastWorkingModel)) {
-      return [lastWorkingModel, ...cachedModernModels.filter((m) => m !== lastWorkingModel)];
-    }
-    return cachedModernModels;
-  }
-
-  try {
-    const res = await fetchWithTimeout(
-      `https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(apiKey)}`,
-      {},
-      3000
-    );
-    if (!res.ok) return FALLBACK_MODELS;
-    const data = await res.json();
-
-    // กฎเหล็กคุมงบ: อนุญาตเฉพาะรุ่นที่มีคำว่า flash เท่านั้น บล็อก pro / ultra / image / video ทั้งหมด!
-    const valid = (data.models || [])
-      .filter((m) => (m.supportedGenerationMethods || []).includes('generateContent'))
-      .map((m) => m.name.replace(/^models\//, ''))
-      .filter(
-        (n) =>
-          n.startsWith('gemini-') &&
-          n.includes('flash') &&
-          !n.includes('pro') &&
-          !n.includes('ultra') &&
-          !n.includes('1.0') &&
-          !n.includes('1.5') &&
-          !n.includes('2.0') &&
-          !n.includes('2.5') &&
-          !n.includes('tts') &&
-          !n.includes('image') &&
-          !n.includes('robotics') &&
-          !n.includes('computer-use') &&
-          !n.includes('thinking')
+async function getModernCandidateModels(apiKey, hasSearchTool = false) {
+  if (!cachedAllFlashModels) {
+    try {
+      const res = await fetchWithTimeout(
+        `https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(apiKey)}`,
+        {},
+        3000
       );
-
-    valid.sort((a, b) => {
-      const score = (name) => {
-        if (name.includes('3.8') && name.includes('flash-lite')) return 100;
-        if (name.includes('flash-lite')) return 95;
-        if (name === 'gemini-3.8-flash') return 90;
-        if (name.includes('3.8') && name.includes('flash')) return 85;
-        return 80;
-      };
-      return score(b) - score(a);
-    });
-
-    cachedModernModels = valid.length > 0 ? valid.slice(0, 3) : FALLBACK_MODELS;
-    return cachedModernModels;
-  } catch {
-    return FALLBACK_MODELS;
+      if (res.ok) {
+        const data = await res.json();
+        // กฎเหล็กคุมงบ: อนุญาตเฉพาะรุ่นที่มีคำว่า flash เท่านั้น บล็อก pro / ultra / image / video ทั้งหมด!
+        const valid = (data.models || [])
+          .filter((m) => (m.supportedGenerationMethods || []).includes('generateContent'))
+          .map((m) => m.name.replace(/^models\//, ''))
+          .filter(
+            (n) =>
+              n.startsWith('gemini-') &&
+              n.includes('flash') &&
+              !n.includes('pro') &&
+              !n.includes('ultra') &&
+              !n.includes('1.0') &&
+              !n.includes('1.5') &&
+              !n.includes('2.0') &&
+              !n.includes('2.5') &&
+              !n.includes('tts') &&
+              !n.includes('image') &&
+              !n.includes('robotics') &&
+              !n.includes('computer-use') &&
+              !n.includes('thinking')
+          );
+        if (valid.length > 0) {
+          cachedAllFlashModels = valid;
+        }
+      }
+    } catch {
+      // ใช้รายการสำรองด้านล่าง
+    }
   }
+
+  const pool =
+    cachedAllFlashModels && cachedAllFlashModels.length > 0
+      ? [...cachedAllFlashModels]
+      : hasSearchTool
+        ? [...FALLBACK_SEARCH_MODELS]
+        : [...FALLBACK_FAST_MODELS];
+
+  // แยกลำดับรุ่นตามงาน:
+  // - งานค้นเว็บ (google_search): ให้ gemini-3.8-flash (รุ่นที่ไม่ใช่ lite) ขึ้นก่อนเพราะมีโควตา Google Search Grounding ฟรี
+  // - งานอ่านรูป/จัดรูป JSON: ให้ flash-lite ขึ้นก่อนเพื่อความเร็วสูงสุด (1.5-3 วินาที)
+  pool.sort((a, b) => {
+    const score = (name) => {
+      if (hasSearchTool) {
+        if (name === 'gemini-3.8-flash') return 100;
+        if (name.includes('3.8') && !name.includes('lite')) return 95;
+        if (name === 'gemini-flash-latest') return 90;
+        if (!name.includes('lite')) return 85;
+        if (name.includes('3.8') && name.includes('lite')) return 70;
+        return 60;
+      }
+      if (name.includes('3.8') && name.includes('flash-lite')) return 100;
+      if (name.includes('flash-lite')) return 95;
+      if (name === 'gemini-3.8-flash') return 90;
+      return 80;
+    };
+    return score(b) - score(a);
+  });
+
+  const preferred = hasSearchTool ? lastWorkingSearchModel : lastWorkingFastModel;
+  const topList = pool.slice(0, 4);
+  if (preferred && topList.includes(preferred)) {
+    return [preferred, ...topList.filter((m) => m !== preferred)];
+  }
+  return topList;
 }
 
 export default async function handler(req, res) {
@@ -165,9 +186,9 @@ export default async function handler(req, res) {
     };
 
     const hasSearchTool = Array.isArray(bodyPayload.tools) && bodyPayload.tools.length > 0;
-    const perAttemptTimeoutMs = hasSearchTool ? 12000 : 8000;
+    const perAttemptTimeoutMs = hasSearchTool ? 15000 : 8000;
 
-    const candidates = await getModernCandidateModels(apiKey);
+    const candidates = await getModernCandidateModels(apiKey, hasSearchTool);
     let lastStatus = 503;
     let lastErrText = '';
 
@@ -185,7 +206,11 @@ export default async function handler(req, res) {
         );
 
         if (upstream.ok) {
-          lastWorkingModel = modelName;
+          if (hasSearchTool) {
+            lastWorkingSearchModel = modelName;
+          } else {
+            lastWorkingFastModel = modelName;
+          }
           const data = await upstream.json();
           return res.status(200).json(data);
         }
