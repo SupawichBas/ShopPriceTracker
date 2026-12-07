@@ -556,6 +556,25 @@ function bindEvents() {
   });
 
   document.getElementById('btnSpeakResult').addEventListener('click', speakCurrentComparison);
+
+  document.getElementById('btnForceRefresh').addEventListener('click', async () => {
+    showToast('กำลังรีเฟรชและล้างแคชเก่า...');
+    try {
+      if ('caches' in window) {
+        const keys = await caches.keys();
+        await Promise.all(keys.map((k) => caches.delete(k)));
+      }
+      if ('serviceWorker' in navigator) {
+        const regs = await navigator.serviceWorker.getRegistrations();
+        await Promise.all(regs.map((r) => r.update()));
+      }
+    } catch {
+      // ignore
+    }
+    const url = new URL(window.location.href);
+    url.searchParams.set('_r', String(Date.now()));
+    window.location.replace(url.toString());
+  });
 }
 
 const INSTALL_DISMISSED_KEY = 'fsp_install_dismissed_v1';
@@ -607,7 +626,25 @@ function handleLineInAppBrowser() {
 
 function setupPwaInstallPrompt() {
   if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
-    navigator.serviceWorker.register('./sw.js').catch(() => {});
+    let swReloading = false;
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (swReloading) return;
+      swReloading = true;
+      window.location.reload();
+    });
+
+    navigator.serviceWorker
+      .register('./sw.js', { updateViaCache: 'none' })
+      .then((reg) => {
+        reg.update().catch(() => {});
+        // เช็กอัปเดตอัตโนมัติทุกครั้งที่สลับกลับมาเปิดแอปบนมือถือ
+        document.addEventListener('visibilitychange', () => {
+          if (document.visibilityState === 'visible') {
+            reg.update().catch(() => {});
+          }
+        });
+      })
+      .catch(() => {});
   }
 
   const isStandalone =

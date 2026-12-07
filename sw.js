@@ -1,4 +1,4 @@
-const CACHE_NAME = 'family-shop-price-v1.6.1';
+const CACHE_NAME = 'family-shop-price-v1.7.0';
 const ASSETS = [
   './',
   './index.html',
@@ -29,13 +29,14 @@ self.addEventListener('activate', (event) => {
   );
 });
 
+// ดึงไฟล์ล่าสุดจากเซิร์ฟเวอร์เสมอ (no-store) เพื่อให้ได้โค้ดใหม่ทันทีโดยไม่ต้องล้างแคชเอง ใช้แคชเฉพาะตอนไม่มีเน็ต
 self.addEventListener('fetch', (event) => {
   if (event.request.method !== 'GET') return;
   const url = new URL(event.request.url);
   if (url.origin !== self.location.origin || url.pathname.startsWith('/api/')) return;
 
   event.respondWith(
-    fetch(event.request)
+    fetch(event.request, { cache: 'no-store' })
       .then((response) => {
         if (response && response.status === 200) {
           const copy = response.clone();
