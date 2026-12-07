@@ -1,4 +1,4 @@
-const CACHE_NAME = 'family-shop-price-v1.5.1';
+const CACHE_NAME = 'family-shop-price-v1.6.0';
 const ASSETS = [
   './',
   './index.html',
@@ -7,6 +7,8 @@ const ASSETS = [
   './js/app.js',
   './js/storeSearchService.js',
   './js/scanner.js',
+  './icons/icon-192.png',
+  './icons/icon-512.png',
   './icons/icon.svg'
 ];
 

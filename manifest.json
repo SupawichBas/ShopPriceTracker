@@ -1,19 +1,31 @@
 {
-  "name": "เช็กราคาและกำไรสินค้าร้านเรา",
+  "name": "สแกนเช็กราคาทุกห้าง",
   "short_name": "เช็กราคาร้าน",
-  "description": "เว็บแอปเปรียบเทียบราคาซื้อ-ขายสินค้า และซิงก์สรุปข้อมูลเข้า Google Sheets อัตโนมัติ สำหรับร้านค้าปลีกครอบครัว",
+  "description": "เว็บแอปมือถือสำหรับถ่ายรูปสินค้าและสแกนบาร์โค้ดเพื่อเปรียบเทียบราคาทุกห้าง",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",
-  "background_color": "#f8fafc",
+  "orientation": "portrait",
+  "background_color": "#f1f5f9",
   "theme_color": "#0f766e",
   "lang": "th",
   "icons": [
     {
+      "src": "./icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "./icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
       "src": "./icons/icon.svg",
       "sizes": "any",
-      "type": "image/svg+xml",
-      "purpose": "any maskable"
+      "type": "image/svg+xml"
     }
   ]
 }

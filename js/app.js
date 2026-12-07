@@ -558,7 +558,89 @@ function bindEvents() {
   document.getElementById('btnSpeakResult').addEventListener('click', speakCurrentComparison);
 }
 
+const INSTALL_DISMISSED_KEY = 'fsp_install_dismissed_v1';
+let deferredInstallPrompt = null;
+
+function setupPwaInstallPrompt() {
+  if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
+    navigator.serviceWorker.register('./sw.js').catch(() => {});
+  }
+
+  const isStandalone =
+    window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+  if (isStandalone) return;
+
+  let dismissed = false;
+  try {
+    dismissed = localStorage.getItem(INSTALL_DISMISSED_KEY) === '1';
+  } catch {
+    dismissed = false;
+  }
+  if (dismissed) return;
+
+  const banner = document.getElementById('installBanner');
+  const titleEl = document.getElementById('installBannerTitle');
+  const descEl = document.getElementById('installBannerDesc');
+  const installBtn = document.getElementById('btnInstallApp');
+  const dismissBtn = document.getElementById('btnDismissInstall');
+
+  const showBanner = (platform) => {
+    if (!banner) return;
+    if (platform === 'ios') {
+      titleEl.textContent = '📲 ติดตั้งแอปไว้บนหน้าจอโฮม iPhone';
+      descEl.textContent = 'แตะปุ่ม แชร์ (⬆️) ด้านล่าง แล้วเลือก "เพิ่มไปยังหน้าจอโฮม" เพื่อเข้าใช้งานไวเหมือนแอปจริง';
+      installBtn.style.display = 'none';
+      dismissBtn.textContent = 'เข้าใจแล้ว';
+    } else {
+      titleEl.textContent = '📲 ติดตั้งแอปไว้บนหน้าจอมือถือ';
+      descEl.textContent = 'กดครั้งเดียวเพื่อติดตั้งไอคอนไว้หน้าจอ เปิดกล้องสแกนได้ทันที';
+      installBtn.style.display = 'inline-block';
+      dismissBtn.textContent = 'ไว้ทีหลัง';
+    }
+    banner.style.display = 'flex';
+  };
+
+  // Android / Chrome / Edge: ดักจับเหตุการณ์ชวนติดตั้งแอปอัตโนมัติ
+  window.addEventListener('beforeinstallprompt', (e) => {
+    e.preventDefault();
+    deferredInstallPrompt = e;
+    showBanner('android');
+  });
+
+  // iPhone / iPad (iOS Safari): แสดงวิธีเพิ่มลงหน้าจอโฮมอัตโนมัติในครั้งแรก
+  const isIos = /iphone|ipad|ipod/i.test(navigator.userAgent || '');
+  if (isIos) {
+    showBanner('ios');
+  }
+
+  installBtn.addEventListener('click', async () => {
+    if (!deferredInstallPrompt) return;
+    deferredInstallPrompt.prompt();
+    const { outcome } = await deferredInstallPrompt.userChoice;
+    deferredInstallPrompt = null;
+    if (outcome === 'accepted') {
+      banner.style.display = 'none';
+      showToast('กำลังติดตั้งแอปลงหน้าจอมือถือครับ...');
+    }
+  });
+
+  dismissBtn.addEventListener('click', () => {
+    banner.style.display = 'none';
+    try {
+      localStorage.setItem(INSTALL_DISMISSED_KEY, '1');
+    } catch {
+      // ignore
+    }
+  });
+
+  window.addEventListener('appinstalled', () => {
+    banner.style.display = 'none';
+    showToast('🎉 ติดตั้งแอปลงหน้าจอมือถือเรียบร้อยแล้วครับ!');
+  });
+}
+
 document.addEventListener('DOMContentLoaded', async () => {
+  setupPwaInstallPrompt();
   renderQuotaBadge();
   renderStoreSelectorChips();
   bindEvents();

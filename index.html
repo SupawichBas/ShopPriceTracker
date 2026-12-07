@@ -4,9 +4,13 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="theme-color" content="#0f766e" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="เช็กราคาร้าน" />
   <title>สแกนเช็กราคาทุกห้าง</title>
   <link rel="manifest" href="./manifest.json" />
-  <link rel="icon" href="./icons/icon.svg" type="image/svg+xml" />
+  <link rel="apple-touch-icon" href="./icons/icon-192.png" />
+  <link rel="icon" href="./icons/icon-192.png" type="image/png" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Sarabun:wght@400;600;700&display=swap" rel="stylesheet" />
@@ -23,6 +27,18 @@
     </header>
 
     <main class="main-body">
+      <!-- แถบชวนติดตั้งแอปลงหน้าจอมือถืออัตโนมัติตอนเข้าครั้งแรก (รองรับทั้ง Android และ iPhone) -->
+      <div id="installBanner" class="install-banner" style="display:none;">
+        <div class="install-banner-text">
+          <strong id="installBannerTitle">📲 ติดตั้งแอปไว้บนหน้าจอมือถือ</strong>
+          <div id="installBannerDesc" class="install-banner-sub">เปิดกล้องสแกนราคาได้ไวในคลิกเดียวเหมือนแอปจริง</div>
+        </div>
+        <div class="install-banner-actions">
+          <button id="btnInstallApp" type="button" class="btn-install-now">ติดตั้งเลย</button>
+          <button id="btnDismissInstall" type="button" class="btn-install-later">ไว้ทีหลัง</button>
+        </div>
+      </div>
+
       <!-- แถบแสดงโควตาการค้นหาประจำวัน -->
       <div class="free-guard-strip">
         <span>📊 โควตาค้นหาวันนี้</span>
