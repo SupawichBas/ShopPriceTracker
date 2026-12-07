@@ -508,6 +508,13 @@ ${evidenceBlock}
           : discoveredProductUrl || directSearchUrl)
       : discoveredProductUrl || directSearchUrl;
 
+    const hasDirectStorePrice = (liveEvidence.directPrices || []).some((d) => d.store_code === st.code);
+    const sourceBadgeText = !hasValidPrice
+      ? '[กดดูราคาหน้าเว็บ]'
+      : hasDirectStorePrice
+        ? '[ดึงราคาจากเว็บจริง]'
+        : '[AI อ้างอิง · กดเช็กเว็บ]';
+
     return {
       storeCode: st.code,
       storeName: st.name,
@@ -519,9 +526,9 @@ ${evidenceBlock}
       packDetail: hasValidPrice
         ? aiRow.pack_detail || `1 ${finalUnit}`
         : discoveredProductUrl
-          ? 'พบหน้าสินค้าแล้ว แต่เว็บห้างซ่อนราคาไว้ กดลิงก์ด้านขวาดูราคาสดได้ทันที'
-          : 'ยังไม่พบตัวเลขราคาหน้าเว็บ กดลิงก์ด้านขวาเพื่อเปิดเช็กโดยตรง',
-      sourceBadge: hasValidPrice ? '[ดึงราคาจากเว็บจริง]' : '[กดดูราคาหน้าเว็บ]',
+          ? 'พบหน้าสินค้าแล้ว กดลิงก์ด้านขวาดูราคาสดได้ทันที'
+          : 'กดลิงก์ด้านขวาเพื่อเปิดเช็กราคาสดหน้าเว็บห้าง',
+      sourceBadge: sourceBadgeText,
       sourceDetail: hasValidPrice ? aiRow.source_note || st.sourceTitle : st.sourceTitle,
       sourceUrl: chosenUrl,
       directSearchUrl
