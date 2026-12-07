@@ -561,6 +561,50 @@ function bindEvents() {
 const INSTALL_DISMISSED_KEY = 'fsp_install_dismissed_v1';
 let deferredInstallPrompt = null;
 
+/**
+ * ตรวจจับการเปิดลิงก์จากในแชท LINE:
+ * 1. เด้งออกไปยังเบราว์เซอร์หลัก (Chrome/Safari) อัตโนมัติด้วย ?openExternalBrowser=1
+ * 2. หาก LINE ยังไม่เด้งออก แสดงแถบพร้อมปุ่มบังคับเปิดใน Chrome (Android Intent) และวิธีเปิดบน iPhone
+ */
+function handleLineInAppBrowser() {
+  const ua = navigator.userAgent || '';
+  const isLine = /\bLine\//i.test(ua);
+  if (!isLine) return false;
+
+  const url = new URL(window.location.href);
+  if (url.searchParams.get('openExternalBrowser') !== '1') {
+    url.searchParams.set('openExternalBrowser', '1');
+    window.location.replace(url.toString());
+    return true;
+  }
+
+  const isAndroid = /android/i.test(ua);
+  const banner = document.getElementById('lineBrowserBanner');
+  const desc = document.getElementById('lineBrowserDesc');
+  const btn = document.getElementById('btnOpenInChrome');
+
+  if (banner) {
+    if (isAndroid) {
+      desc.textContent =
+        'คุณกำลังเปิดผ่านหน้าต่าง LINE กดปุ่มด้านล่างเพื่อย้ายไปเปิดใน Chrome และติดตั้งแอปลงเครื่องได้เลยครับ';
+      btn.textContent = '🚀 เปิดใน Chrome ทันที';
+      btn.addEventListener('click', () => {
+        const cleanPath = `${window.location.host}${window.location.pathname}`;
+        window.location.href = `intent://${cleanPath}#Intent;scheme=https;package=com.android.chrome;end`;
+      });
+    } else {
+      desc.textContent =
+        'คุณกำลังเปิดผ่านหน้าต่าง LINE กรุณาแตะปุ่มมุมขวาล่างแล้วเลือก "เปิดใน Safari" เพื่อติดตั้งแอปลงหน้าจอโฮมครับ';
+      btn.textContent = '🌐 เปิดใน Safari';
+      btn.addEventListener('click', () => {
+        window.location.href = `${window.location.origin}${window.location.pathname}?openExternalBrowser=1`;
+      });
+    }
+    banner.style.display = 'flex';
+  }
+  return true;
+}
+
 function setupPwaInstallPrompt() {
   if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
     navigator.serviceWorker.register('./sw.js').catch(() => {});
@@ -640,7 +684,10 @@ function setupPwaInstallPrompt() {
 }
 
 document.addEventListener('DOMContentLoaded', async () => {
-  setupPwaInstallPrompt();
+  const isInLine = handleLineInAppBrowser();
+  if (!isInLine) {
+    setupPwaInstallPrompt();
+  }
   renderQuotaBadge();
   renderStoreSelectorChips();
   bindEvents();

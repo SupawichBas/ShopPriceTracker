@@ -27,6 +27,21 @@
     </header>
 
     <main class="main-body">
+      <!-- แจ้งเตือนและปุ่มเด้งไป Chrome/Safari กรณีเปิดลิงก์จากในแชท LINE -->
+      <div id="lineBrowserBanner" class="install-banner" style="display:none;background:#fffbeb;border-color:#fbbf24;">
+        <div class="install-banner-text">
+          <strong>🌐 แนะนำเปิดผ่าน Chrome / Safari เพื่อติดตั้งแอป</strong>
+          <div id="lineBrowserDesc" class="install-banner-sub">
+            ตอนนี้คุณเปิดผ่านหน้าต่างใน LINE กดปุ่มด้านล่างเพื่อย้ายไปเปิดใน Chrome ได้เลยครับ
+          </div>
+        </div>
+        <div class="install-banner-actions">
+          <button id="btnOpenInChrome" type="button" class="btn-install-now" style="background:#1d4ed8;">
+            🚀 เปิดใน Chrome ทันที
+          </button>
+        </div>
+      </div>
+
       <!-- แถบชวนติดตั้งแอปลงหน้าจอมือถืออัตโนมัติตอนเข้าครั้งแรก (รองรับทั้ง Android และ iPhone) -->
       <div id="installBanner" class="install-banner" style="display:none;">
         <div class="install-banner-text">
