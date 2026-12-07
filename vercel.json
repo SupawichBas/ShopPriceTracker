@@ -2,6 +2,9 @@
   "functions": {
     "api/gemini.js": {
       "maxDuration": 60
+    },
+    "api/live-search.js": {
+      "maxDuration": 30
     }
   }
 }

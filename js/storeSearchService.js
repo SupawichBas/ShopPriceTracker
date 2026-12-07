@@ -415,83 +415,78 @@ export async function searchPricesAcrossAllStores({
     minute: '2-digit'
   });
 
-  const searchTarget =
-    productName && barcode
-      ? `"${productName}" (บาร์โค้ด ${barcode})`
-      : barcode
-        ? `สินค้ารหัสบาร์โค้ด "${barcode}"`
-        : `"${productName}"`;
+  const searchQueryText = (productName || barcode || '').trim();
+
+  // ขั้นที่ 1: ดึงข้อมูลราคาและลิงก์สินค้าจริงจากหน้าเว็บสาธารณะผ่าน /api/live-search (ไม่ติด 429 Google Grounding!)
+  let liveEvidence = { directPrices: [], webSnippets: [], directProductUrls: {} };
+  try {
+    const liveRes = await fetch('./api/live-search', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Shop-Guard': 'free-tier-only'
+      },
+      body: JSON.stringify({
+        query: searchQueryText,
+        storeCodes: activeStores.map((s) => s.code)
+      })
+    });
+    if (liveRes.ok) {
+      liveEvidence = await liveRes.json();
+    }
+  } catch {
+    // ทำงานต่อด้วยโหมดปกติหาก /api/live-search ไม่ตอบสนอง
+  }
 
   const storeBulletLines = activeStores
     .map((st, idx) => `${idx + 1}. ${st.code} = ${st.name} (${st.domainHint})`)
     .join('\n');
 
-  const allowedCodesUnion = activeStores.map((st) => st.code).join('|');
+  const hasLiveEvidence =
+    (liveEvidence.directPrices && liveEvidence.directPrices.length > 0) ||
+    (liveEvidence.webSnippets && liveEvidence.webSnippets.length > 0);
 
-  const prompt = `ค้นหาราคาขายปัจจุบันในไทยของ ${searchTarget} เฉพาะร้านต่อไปนี้:
+  const evidenceBlock = hasLiveEvidence
+    ? `\nข้อมูลจริงที่ดึงได้จากหน้าเว็บห้างล่าสุด:\n- ราคาจากหน้าสินค้าโดยตรง: ${JSON.stringify(liveEvidence.directPrices || [])}\n- ผลการค้นหาเว็บ: ${JSON.stringify((liveEvidence.webSnippets || []).slice(0, 10))}\n`
+    : '';
+
+  const prompt = `วิเคราะห์ราคาขายปัจจุบันในไทยของ "${searchQueryText}" เฉพาะร้านต่อไปนี้:
 ${storeBulletLines}
-กฎ: ถ้าร้านใดขายเป็นแพ็คให้หารเฉลี่ยต่อ 1 ${unit} ใส่ price_per_unit พร้อมระบุแพ็คใน pack_detail ถ้าร้านใดไม่พบราคาจริงให้ใส่ "found": false, "price_per_unit": null ห้ามเดาเอง ตอบเป็น JSON เท่านั้น:
-\`\`\`json
-{"resolved_product_name":"${productName || barcode}","unit":"${unit}","stores":[{"store_code":"${activeStores[0].code}","found":true,"price_per_unit":0,"pack_detail":"","source_note":"","source_url":""}]}
-\`\`\``;
+${evidenceBlock}
+กฎสำคัญ:
+1. ใช้ตัวเลขราคาจริงจาก "ข้อมูลจริงที่ดึงได้จากหน้าเว็บห้างล่าสุด" เป็นหลัก หากห้างใดมีทั้งราคาแพ็ค/ยกลัง (เช่น x 12 ราคา 357) และราคาเดี่ยว ให้เลือกราคาต่อชิ้นที่ถูกที่สุด หารเฉลี่ยต่อ 1 ${unit} ใส่ใน price_per_unit และอธิบายแพ็คใน pack_detail (เช่น "ยกลัง 12 ขวด 357฿")
+2. ถ้าร้านใดไม่มีตัวเลขราคาปรากฏในข้อมูลจริง ให้ใส่ "found": false และ "price_per_unit": null ห้ามเดาตัวเลขราคาเองเด็ดขาด!
+3. ตอบกลับเป็น JSON เท่านั้น ตามโครงสร้างนี้:
+{"resolved_product_name":"${searchQueryText}","unit":"${unit}","stores":[{"store_code":"${activeStores[0].code}","found":true,"price_per_unit":0,"pack_detail":"","source_note":"","source_url":""}]}`;
 
-  let data;
-  try {
-    data = await callGeminiBackend({
-      contents: [{ parts: [{ text: prompt }] }],
-      tools: [{ google_search: {} }],
-      generationConfig: { temperature: 0.1, maxOutputTokens: 650 }
-    });
-  } catch {
-    // หากโควตาค้นเว็บฟรี (google_search) เต็ม ให้สลับมาใช้โหมด JSON มาตรฐานของรุ่น Flash ฟรี 0 บาทแทน
-    data = await callGeminiBackend({
-      contents: [{ parts: [{ text: prompt }] }],
-      generationConfig: {
-        temperature: 0.1,
-        maxOutputTokens: 650,
-        responseMimeType: 'application/json'
-      }
-    });
-  }
+  // ขั้นที่ 2: ส่งข้อมูลจริงที่ดึงได้ให้ Gemini Flash-Lite สกัดและหารราคาต่อชิ้นเป็น JSON (ใช้โหมดมาตรฐาน ไม่ติด 429!)
+  const data = await callGeminiBackend({
+    contents: [{ parts: [{ text: prompt }] }],
+    generationConfig: {
+      temperature: 0.1,
+      maxOutputTokens: 650,
+      responseMimeType: 'application/json'
+    }
+  });
 
   recordOneDailyScan();
 
   const candidate = data?.candidates?.[0];
   const rawText = candidate?.content?.parts?.map((p) => p.text || '').join('\n') || '';
-  let parsed = tryParseJsonBlock(rawText);
+  const parsed = tryParseJsonBlock(rawText) || { stores: [] };
 
-  if (!parsed && rawText) {
-    const cleanData = await callGeminiBackend({
-      contents: [
-        {
-          parts: [
-            {
-              text: `แปลงผลค้นหาราคาต่อไปนี้เป็น JSON โครงสร้าง {"resolved_product_name":"...","unit":"${unit}","stores":[{"store_code":"${allowedCodesUnion}","found":true,"price_per_unit":0,"pack_detail":"...","source_note":"...","source_url":""}]} ร้านที่ไม่พบราคาใส่ found: false, price_per_unit: null:\n${rawText}`
-            }
-          ]
-        }
-      ],
-      generationConfig: {
-        temperature: 0,
-        maxOutputTokens: 600,
-        responseMimeType: 'application/json'
-      }
-    });
-    const cleanText = cleanData?.candidates?.[0]?.content?.parts?.map((p) => p.text || '').join('\n') || '';
-    parsed = tryParseJsonBlock(cleanText) || { stores: [] };
-  }
-
-  parsed = parsed || { stores: [] };
-
-  const rawChunks = candidate?.groundingMetadata?.groundingChunks || [];
   const groundingSources = [];
   const seenUris = new Set();
-  for (const ch of rawChunks) {
-    const uri = ch?.web?.uri;
-    const title = ch?.web?.title || uri;
-    if (uri && !seenUris.has(uri)) {
-      seenUris.add(uri);
-      groundingSources.push({ title, uri });
+  for (const dp of liveEvidence.directPrices || []) {
+    if (dp.url && !seenUris.has(dp.url)) {
+      seenUris.add(dp.url);
+      groundingSources.push({ title: `${dp.title} (${dp.price}฿)`, uri: dp.url });
+    }
+  }
+  for (const ws of liveEvidence.webSnippets || []) {
+    if (ws.url && !seenUris.has(ws.url)) {
+      seenUris.add(ws.url);
+      groundingSources.push({ title: ws.title, uri: ws.url });
     }
   }
 
@@ -501,23 +496,17 @@ ${storeBulletLines}
 
   const rows = activeStores.map((st) => {
     const aiRow = aiStoreMap.get(st.code);
-    const directUrl = buildStoreSearchUrl(st, finalProductName);
-
-    const matchedGround = groundingSources.find(
-      (g) =>
-        (g.uri || '').toLowerCase().includes(st.domainHint) ||
-        (g.title || '').toLowerCase().includes(st.domainHint)
-    );
+    const directSearchUrl = buildStoreSearchUrl(st, finalProductName);
+    const discoveredProductUrl = liveEvidence.directProductUrls?.[st.code] || '';
 
     const hasValidPrice =
       aiRow && aiRow.found && aiRow.price_per_unit !== null && Number(aiRow.price_per_unit) > 0;
 
     const chosenUrl = hasValidPrice
-      ? matchedGround?.uri ||
-        (aiRow?.source_url && aiRow.source_url.startsWith('http') && aiRow.source_url.length > 25
+      ? (aiRow?.source_url && aiRow.source_url.startsWith('http') && aiRow.source_url.length > 25
           ? aiRow.source_url
-          : directUrl)
-      : directUrl;
+          : discoveredProductUrl || directSearchUrl)
+      : discoveredProductUrl || directSearchUrl;
 
     return {
       storeCode: st.code,
@@ -529,11 +518,13 @@ ${storeBulletLines}
         : null,
       packDetail: hasValidPrice
         ? aiRow.pack_detail || `1 ${finalUnit}`
-        : 'ไม่พบสินค้าวางขายบนเว็บนี้ (กดลิงก์เพื่อเช็กซ้ำได้)',
-      sourceBadge: hasValidPrice ? '[AI ค้นจากเว็บจริง]' : '[ไม่พบในเว็บนี้]',
+        : discoveredProductUrl
+          ? 'พบหน้าสินค้าแล้ว แต่เว็บห้างซ่อนราคาไว้ กดลิงก์ด้านขวาดูราคาสดได้ทันที'
+          : 'ยังไม่พบตัวเลขราคาหน้าเว็บ กดลิงก์ด้านขวาเพื่อเปิดเช็กโดยตรง',
+      sourceBadge: hasValidPrice ? '[ดึงราคาจากเว็บจริง]' : '[กดดูราคาหน้าเว็บ]',
       sourceDetail: hasValidPrice ? aiRow.source_note || st.sourceTitle : st.sourceTitle,
       sourceUrl: chosenUrl,
-      directSearchUrl: directUrl
+      directSearchUrl
     };
   });
 
